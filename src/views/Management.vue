@@ -468,7 +468,7 @@ const ganZhiToSolar = (ganZhiStr) => {
 
 <style scoped>
 .management-page {
-  height: calc(100vh - 144px);
+  height: calc(100vh - 60px);
   display: flex;
   flex-direction: column;
   max-width: 1400px;

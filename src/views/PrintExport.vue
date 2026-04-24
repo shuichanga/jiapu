@@ -437,7 +437,7 @@ const nextPage = () => {
 
 <style scoped>
 .print-page {
-  height: calc(100vh - 144px);
+  height: calc(100vh - 60px);
   display: flex;
   flex-direction: column;
   background: #f8f9fa;
