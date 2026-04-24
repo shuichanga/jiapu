@@ -1,0 +1,846 @@
+import initSqlJs from 'sql.js/dist/sql-wasm.js'
+import wasmUrl from 'sql.js/dist/sql-wasm.wasm?url'
+import { v4 as uuidv4 } from 'uuid'
+
+let db = null
+let fileHandle = null
+let photosDirHandle = null
+let dbDirectoryHandle = null  // 数据库所在目录的句柄
+
+export const GenealogyDB = {
+  // 初始化数据库引擎
+  async init() {
+    try {
+      const SQL = await initSqlJs({ locateFile: file => wasmUrl })
+      db = new SQL.Database()
+      this.createTables()
+      return db
+    } catch (error) {
+      console.error('初始化数据库失败:', error)
+      throw error
+    }
+  },
+
+  // 创建表结构
+  createTables() {
+    db.run(`
+      CREATE TABLE IF NOT EXISTS persons (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        gender TEXT NOT NULL,
+        generation INTEGER DEFAULT 1,
+        birth_date TEXT,
+        death_date TEXT,
+        age_at_death INTEGER,
+        burial_place TEXT,
+        tomb_address TEXT,
+        zi TEXT,
+        hao TEXT,
+       排行 TEXT,
+        father_id TEXT,
+        mother_id TEXT,
+        parent_relationship TEXT,
+        family_relationship TEXT,
+        occupation TEXT,
+        official_title TEXT,
+        education TEXT,
+        achievements TEXT,
+        evaluation TEXT,
+        bio TEXT,
+        photo_path TEXT,
+        created_at TEXT DEFAULT (datetime('now')),
+        updated_at TEXT DEFAULT (datetime('now')),
+        FOREIGN KEY (father_id) REFERENCES persons(id),
+        FOREIGN KEY (mother_id) REFERENCES persons(id)
+      )
+    `)
+
+    db.run(`
+      CREATE TABLE IF NOT EXISTS marriages (
+        id TEXT PRIMARY KEY,
+        husband_id TEXT NOT NULL,
+        wife_id TEXT NOT NULL,
+        marriage_order INTEGER DEFAULT 1,
+        marriage_date TEXT,
+        FOREIGN KEY (husband_id) REFERENCES persons(id),
+        FOREIGN KEY (wife_id) REFERENCES persons(id)
+      )
+    `)
+
+    db.run(`
+      CREATE TABLE IF NOT EXISTS parent_child (
+        id TEXT PRIMARY KEY,
+        parent_id TEXT NOT NULL,
+        child_id TEXT NOT NULL,
+        relation_type TEXT DEFAULT 'father',
+        sort_order INTEGER DEFAULT 0,
+        FOREIGN KEY (parent_id) REFERENCES persons(id),
+        FOREIGN KEY (child_id) REFERENCES persons(id)
+      )
+    `)
+
+    db.run(`
+      CREATE TABLE IF NOT EXISTS family_info (
+        id INTEGER PRIMARY KEY,
+        family_name TEXT,
+        description TEXT,
+        created_at TEXT
+      )
+    `)
+
+    db.run(`
+      CREATE TABLE IF NOT EXISTS photos (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        file_name TEXT NOT NULL,
+        photo_data TEXT NOT NULL,
+        created_at TEXT DEFAULT (datetime('now'))
+      )
+    `)
+  },
+
+  // 打开本地文件
+  async openFile() {
+    if (!window.showOpenFilePicker) {
+      alert('您的浏览器不支持直接打开本地文件，请使用 Chrome 或 Edge 浏览器（版本 86+）')
+      return false
+    }
+
+    try {
+      ;[fileHandle] = await window.showOpenFilePicker({
+        types: [
+          {
+            description: 'SQLite Database',
+            accept: {
+              'application/x-sqlite3': ['.db', '.sqlite']
+            }
+          }
+        ],
+        multiple: false
+      })
+
+      const file = await fileHandle.getFile()
+      const buffer = await file.arrayBuffer()
+
+      const SQL = await initSqlJs({ locateFile: file => wasmUrl })
+      db = new SQL.Database(new Uint8Array(buffer))
+
+      // 重置照片目录句柄，因为打开了新的数据库，需要重新设置照片目录
+      photosDirHandle = null
+      dbDirectoryHandle = null
+
+      console.log('成功加载本地数据库')
+      return true
+    } catch (err) {
+      if (err.name !== 'AbortError') {
+        console.error('打开文件失败:', err)
+        alert('打开文件失败: ' + err.message)
+      }
+      return false
+    }
+  },
+
+  // 设置数据库所在目录（用于照片存储）- 在打开数据库后调用
+  // 用户选择目录后，自动检测/创建 photos 子文件夹
+  async setPhotosDirectory() {
+    if (!window.showDirectoryPicker) {
+      alert('您的浏览器不支持目录选择功能，照片功能将不可用')
+      return { success: false, photosExists: false }
+    }
+
+    try {
+      dbDirectoryHandle = await window.showDirectoryPicker()
+      
+      // 检测是否已存在 photos 文件夹
+      let photosExists = false
+      try {
+        photosDirHandle = await dbDirectoryHandle.getDirectoryHandle('photos', { create: false })
+        photosExists = true
+        console.log('已找到现有的照片存储目录:', 'photos')
+      } catch (e) {
+        // photos 文件夹不存在，需要创建
+        photosExists = false
+        photosDirHandle = null
+      }
+      
+      return { success: true, photosExists }
+    } catch (err) {
+      if (err.name !== 'AbortError') {
+        console.error('设置目录失败:', err)
+        alert('设置目录失败: ' + err.message)
+      }
+      return { success: false, photosExists: false }
+    }
+  },
+
+  // 创建 photos 文件夹
+  async createPhotosDirectory() {
+    if (!dbDirectoryHandle) {
+      return false
+    }
+
+    try {
+      photosDirHandle = await dbDirectoryHandle.getDirectoryHandle('photos', { create: true })
+      console.log('已创建照片存储目录:', 'photos')
+      return true
+    } catch (err) {
+      console.error('创建 photos 文件夹失败:', err)
+      return false
+    }
+  },
+
+  // 检查是否已设置照片目录
+  hasPhotosDirectory() {
+    return photosDirHandle !== null
+  },
+
+  // 设置目录句柄（由 App.vue 调用）
+  async setDirectoryHandle(dirHandle) {
+    dbDirectoryHandle = dirHandle
+    
+    // 同时设置 photosDirHandle
+    try {
+      photosDirHandle = await dirHandle.getDirectoryHandle('photos', { create: true })
+    } catch (e) {
+      console.error('获取 photos 目录失败:', e)
+      photosDirHandle = null
+    }
+  },
+
+  // 保存到本地文件
+  async saveFile() {
+    if (!db) {
+      alert('没有可保存的数据')
+      return false
+    }
+
+    if (!fileHandle) {
+      return this.saveAsFile()
+    }
+
+    try {
+      const writable = await fileHandle.createWritable()
+      const data = db.export()
+      await writable.write(data)
+      await writable.close()
+      
+      return true
+    } catch (err) {
+      console.error('保存失败:', err)
+      alert('保存失败，请确保您有该文件的写入权限')
+      return false
+    }
+  },
+
+  // 另存为
+  async saveAsFile() {
+    if (!window.showSaveFilePicker) {
+      alert('您的浏览器不支持此功能')
+      return false
+    }
+
+    try {
+      fileHandle = await window.showSaveFilePicker({
+        types: [
+          {
+            description: 'SQLite Database',
+            accept: {
+              'application/x-sqlite3': ['.db']
+            }
+          }
+        ],
+        suggestedName: 'genealogy.db'
+      })
+      
+      return this.saveFile()
+    } catch (e) {
+      return false
+    }
+  },
+
+  // 获取数据库实例
+  getDb() {
+    return db
+  },
+
+  // 清空数据库
+  clearDb() {
+    if (db) {
+      db.close()
+      db = null
+      fileHandle = null
+    }
+  },
+
+  // ========== 人员操作 ==========
+
+  // 确保表有所有必需的列
+  ensureTableColumns() {
+    try {
+      // 获取现有的列
+      const result = db.exec("PRAGMA table_info(persons)")
+      const existingColumns = new Set()
+
+      if (result.length > 0 && result[0].values) {
+        result[0].values.forEach(row => {
+          existingColumns.add(row[1]) // 列名在第二位
+        })
+      }
+
+      // 检查并添加缺失的列
+      const requiredColumns = [
+        { name: 'age_at_death', sql: 'ALTER TABLE persons ADD COLUMN age_at_death INTEGER' },
+        { name: 'burial_place', sql: 'ALTER TABLE persons ADD COLUMN burial_place TEXT' },
+        { name: 'tomb_address', sql: 'ALTER TABLE persons ADD COLUMN tomb_address TEXT' },
+        { name: 'zi', sql: 'ALTER TABLE persons ADD COLUMN zi TEXT' },
+        { name: 'hao', sql: 'ALTER TABLE persons ADD COLUMN hao TEXT' },
+        { name: '排行', sql: 'ALTER TABLE persons ADD COLUMN 排行 TEXT' },
+        { name: 'father_id', sql: 'ALTER TABLE persons ADD COLUMN father_id TEXT' },
+        { name: 'mother_id', sql: 'ALTER TABLE persons ADD COLUMN mother_id TEXT' },
+        { name: 'parent_relationship', sql: 'ALTER TABLE persons ADD COLUMN parent_relationship TEXT' },
+        { name: 'family_relationship', sql: 'ALTER TABLE persons ADD COLUMN family_relationship TEXT' },
+        { name: 'occupation', sql: 'ALTER TABLE persons ADD COLUMN occupation TEXT' },
+        { name: 'official_title', sql: 'ALTER TABLE persons ADD COLUMN official_title TEXT' },
+        { name: 'education', sql: 'ALTER TABLE persons ADD COLUMN education TEXT' },
+        { name: 'achievements', sql: 'ALTER TABLE persons ADD COLUMN achievements TEXT' },
+        { name: 'evaluation', sql: 'ALTER TABLE persons ADD COLUMN evaluation TEXT' },
+        { name: 'bio', sql: 'ALTER TABLE persons ADD COLUMN bio TEXT' },
+        { name: 'photo_path', sql: 'ALTER TABLE persons ADD COLUMN photo_path TEXT' }
+      ]
+
+      requiredColumns.forEach(col => {
+        if (!existingColumns.has(col.name)) {
+          try {
+            db.run(col.sql)
+            console.log(`已添加列: ${col.name}`)
+          } catch (e) {
+            // 列可能已存在，忽略错误
+          }
+        }
+      })
+    } catch (error) {
+      console.error('检查表列失败:', error)
+    }
+  },
+
+  // 添加人员
+  addPerson(person) {
+    // 确保表有所有必需的列
+    this.ensureTableColumns()
+
+    const id = person.id || uuidv4()
+    const now = new Date().toISOString()
+
+    db.run(`
+      INSERT INTO persons (id, name, gender, generation, birth_date, death_date, age_at_death, burial_place, tomb_address, zi, hao, 排行, father_id, mother_id, parent_relationship, family_relationship, occupation, official_title, education, achievements, evaluation, bio, photo_path, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `, [
+      id,
+      person.name,
+      person.gender,
+      person.generation || 1,
+      person.birth_date || null,
+      person.death_date || null,
+      person.age_at_death || null,
+      person.burial_place || null,
+      person.tomb_address || null,
+      person.zi || null,
+      person.hao || null,
+      person.排行 || null,
+      person.father_id || null,
+      person.mother_id || null,
+      person.parent_relationship || null,
+      person.family_relationship || null,
+      person.occupation || null,
+      person.official_title || null,
+      person.education || null,
+      person.achievements || null,
+      person.evaluation || null,
+      person.bio || null,
+      person.photo_path || null,
+      now,
+      now
+    ])
+
+    return id
+  },
+
+  // 更新人员
+  updatePerson(id, person) {
+    // 确保表有所有必需的列
+    this.ensureTableColumns()
+
+    const now = new Date().toISOString()
+
+    db.run(`
+      UPDATE persons
+      SET name = ?, gender = ?, generation = ?, birth_date = ?, death_date = ?, age_at_death = ?, burial_place = ?, tomb_address = ?, zi = ?, hao = ?, 排行 = ?, father_id = ?, mother_id = ?, parent_relationship = ?, family_relationship = ?, occupation = ?, official_title = ?, education = ?, achievements = ?, evaluation = ?, bio = ?, photo_path = ?, updated_at = ?
+      WHERE id = ?
+    `, [
+      person.name,
+      person.gender,
+      person.generation,
+      person.birth_date,
+      person.death_date,
+      person.age_at_death,
+      person.burial_place,
+      person.tomb_address,
+      person.zi,
+      person.hao,
+      person.排行,
+      person.father_id,
+      person.mother_id,
+      person.parent_relationship,
+      person.family_relationship,
+      person.occupation,
+      person.official_title,
+      person.education,
+      person.achievements,
+      person.evaluation,
+      person.bio,
+      person.photo_path,
+      now,
+      id
+    ])
+  },
+
+  // 删除人员
+  deletePerson(id) {
+    db.run('DELETE FROM parent_child WHERE child_id = ?', [id])
+    db.run('DELETE FROM parent_child WHERE parent_id = ?', [id])
+    db.run('DELETE FROM marriages WHERE husband_id = ? OR wife_id = ?', [id, id])
+    db.run('DELETE FROM persons WHERE id = ?', [id])
+  },
+
+  // 查询人员
+  getPerson(id) {
+    const stmt = db.prepare('SELECT * FROM persons WHERE id = ?')
+    stmt.bind([id])
+    let person = null
+    if (stmt.step()) {
+      person = stmt.getAsObject()
+    }
+    stmt.free()
+    return person
+  },
+
+  // 查询所有人员
+  getAllPersons() {
+    const stmt = db.prepare('SELECT * FROM persons ORDER BY generation, name')
+    const persons = []
+    while (stmt.step()) {
+      persons.push(stmt.getAsObject())
+    }
+    stmt.free()
+    return persons
+  },
+
+  // ========== 婚姻关系操作 ==========
+  
+  // 添加婚姻
+  addMarriage(husbandId, wifeId, marriageOrder = 1) {
+    const id = uuidv4()
+    db.run(`
+      INSERT INTO marriages (id, husband_id, wife_id, marriage_order)
+      VALUES (?, ?, ?, ?)
+    `, [id, husbandId, wifeId, marriageOrder])
+    return id
+  },
+
+  // 获取人员的配偶
+  getSpouses(personId) {
+    const stmt = db.prepare(`
+      SELECT p.*, m.marriage_order, 'husband' as relation
+      FROM persons p
+      JOIN marriages m ON p.id = m.husband_id
+      WHERE m.wife_id = ?
+      UNION
+      SELECT p.*, m.marriage_order, 'wife' as relation
+      FROM persons p
+      JOIN marriages m ON p.id = m.wife_id
+      WHERE m.husband_id = ?
+      ORDER BY marriage_order
+    `)
+    stmt.bind([personId, personId])
+    
+    const spouses = []
+    while (stmt.step()) {
+      spouses.push(stmt.getAsObject())
+    }
+    stmt.free()
+    return spouses
+  },
+
+  // ========== 亲子关系操作 ==========
+  
+  // 添加亲子关系
+  addParentChild(parentId, childId, relationType = 'father') {
+    // 获取当前最大的排序值
+    const stmt = db.prepare('SELECT MAX(sort_order) as max_order FROM parent_child WHERE parent_id = ?')
+    stmt.bind([parentId])
+    let maxOrder = 0
+    if (stmt.step()) {
+      maxOrder = stmt.get()[0] || 0
+    }
+    stmt.free()
+    
+    const id = uuidv4()
+    db.run(`
+      INSERT INTO parent_child (id, parent_id, child_id, relation_type, sort_order)
+      VALUES (?, ?, ?, ?, ?)
+    `, [id, parentId, childId, relationType, maxOrder + 1])
+  },
+
+  // 获取人员的父母
+  getParents(personId) {
+    const stmt = db.prepare(`
+      SELECT p.*, pc.relation_type
+      FROM persons p
+      JOIN parent_child pc ON p.id = pc.parent_id
+      WHERE pc.child_id = ?
+    `)
+    stmt.bind([personId])
+    
+    const parents = []
+    while (stmt.step()) {
+      parents.push(stmt.getAsObject())
+    }
+    stmt.free()
+    return parents
+  },
+
+  // 获取人员的子女
+  getChildren(personId) {
+    try {
+      // 尝试使用 sort_order 字段
+      const stmt = db.prepare(`
+        SELECT p.*, pc.sort_order
+        FROM persons p
+        JOIN parent_child pc ON p.id = pc.child_id
+        WHERE pc.parent_id = ?
+        ORDER BY pc.sort_order, p.birth_date
+      `)
+      stmt.bind([personId])
+      
+      const children = []
+      while (stmt.step()) {
+        const child = stmt.getAsObject()
+        children.push(child)
+      }
+      stmt.free()
+      return children
+    } catch (error) {
+      // 如果 sort_order 字段不存在，使用备用查询
+      const stmt = db.prepare(`
+        SELECT p.*
+        FROM persons p
+        JOIN parent_child pc ON p.id = pc.child_id
+        WHERE pc.parent_id = ?
+        ORDER BY p.birth_date
+      `)
+      stmt.bind([personId])
+      
+      const children = []
+      while (stmt.step()) {
+        children.push(stmt.getAsObject())
+      }
+      stmt.free()
+      return children
+    }
+  },
+
+  // 获取某人在其父节点中的排行（基于 sort_order）
+  getChildRankInParent(childId) {
+    try {
+      // 获取该子女的父节点ID
+      const stmtParent = db.prepare(`
+        SELECT parent_id, sort_order
+        FROM parent_child
+        WHERE child_id = ?
+      `)
+      stmtParent.bind([childId])
+      
+      let parentId = null
+      let childSortOrder = null
+      if (stmtParent.step()) {
+        const row = stmtParent.get()
+        parentId = row[0]
+        childSortOrder = row[1]
+      }
+      stmtParent.free()
+      
+      if (!parentId) return null
+      
+      // 获取该父节点的所有子女，按 sort_order 排序
+      const stmtChildren = db.prepare(`
+        SELECT child_id
+        FROM parent_child
+        WHERE parent_id = ?
+        ORDER BY sort_order
+      `)
+      stmtChildren.bind([parentId])
+      
+      let rank = 1
+      while (stmtChildren.step()) {
+        const row = stmtChildren.get()
+        if (row[0] === childId) {
+          stmtChildren.free()
+          return rank
+        }
+        rank++
+      }
+      stmtChildren.free()
+      return null
+    } catch (error) {
+      console.error('获取排行失败:', error)
+      return null
+    }
+  },
+
+  // 重新排序子节点
+  reorderChildren(parentId, fromIndex, toIndex) {
+    console.log('重新排序:', { parentId, fromIndex, toIndex })
+    try {
+      // 先尝试添加 sort_order 字段（如果不存在）
+      try {
+        db.run(`ALTER TABLE parent_child ADD COLUMN sort_order INTEGER DEFAULT 0`)
+        console.log('添加 sort_order 字段成功')
+      } catch (e) {
+        // 字段可能已经存在，忽略错误
+        console.log('sort_order 字段可能已经存在')
+      }
+      
+      // 获取当前所有子节点的排序
+      const stmt = db.prepare(`
+        SELECT child_id, sort_order
+        FROM parent_child
+        WHERE parent_id = ?
+        ORDER BY sort_order
+      `)
+      stmt.bind([parentId])
+      
+      const children = []
+      while (stmt.step()) {
+        const row = stmt.get()
+        children.push({
+          child_id: row[0],
+          sort_order: row[1]
+        })
+      }
+      stmt.free()
+      
+      console.log('当前子节点:', children)
+      
+      // 简单的排序逻辑：移除并插入
+      if (fromIndex >= 0 && fromIndex < children.length && toIndex >= 0 && toIndex < children.length) {
+        const [movedChild] = children.splice(fromIndex, 1)
+        children.splice(toIndex, 0, movedChild)
+        
+        // 更新排序
+        children.forEach((child, index) => {
+          child.sort_order = index + 1
+        })
+        
+        console.log('新排序:', children)
+        
+        // 更新数据库
+        children.forEach((child, index) => {
+          const updateStmt = db.prepare(`
+            UPDATE parent_child
+            SET sort_order = ?
+            WHERE parent_id = ? AND child_id = ?
+          `)
+          updateStmt.bind([index + 1, parentId, child.child_id])
+          updateStmt.step()
+          updateStmt.free()
+          console.log('更新排序:', child.child_id, '->', index + 1)
+        })
+      }
+    } catch (error) {
+      console.error('排序失败:', error)
+      throw error
+    }
+  },
+
+  // ========== 统计信息 ==========
+  
+  getStats() {
+    const totalPersons = db.exec('SELECT COUNT(*) as count FROM persons')[0]?.values[0][0] || 0
+    const maleCount = db.exec("SELECT COUNT(*) as count FROM persons WHERE gender = 'M'")[0]?.values[0][0] || 0
+    const femaleCount = db.exec("SELECT COUNT(*) as count FROM persons WHERE gender = 'F'")[0]?.values[0][0] || 0
+    const maxGeneration = db.exec('SELECT MAX(generation) as max_gen FROM persons')[0]?.values[0][0] || 0
+    const marriageCount = db.exec('SELECT COUNT(*) as count FROM marriages')[0]?.values[0][0] || 0
+    
+    return {
+      totalPersons,
+      maleCount,
+      femaleCount,
+      maxGeneration,
+      marriageCount
+    }
+  },
+
+  // ========== 树形数据获取 ==========
+  
+  // 获取根节点（第一代或没有父母的人）
+  getRootPersons() {
+    // 获取所有第1代人员
+    const stmt = db.prepare(`
+      SELECT p.* FROM persons p
+      WHERE p.generation = 1
+      ORDER BY p.name
+    `)
+    
+    const allRoots = []
+    while (stmt.step()) {
+      allRoots.push(stmt.getAsObject())
+    }
+    stmt.free()
+    
+    // 过滤掉那些是配偶的第1代人员
+    const roots = allRoots.filter(person => {
+      // 检查这个人是否是其他人的配偶
+      const stmt = db.prepare(`
+        SELECT COUNT(*) as count FROM marriages
+        WHERE husband_id = ? OR wife_id = ?
+      `)
+      stmt.bind([person.id, person.id])
+      let isSpouse = false
+      if (stmt.step()) {
+        const count = stmt.get()[0]
+        isSpouse = count > 0
+      }
+      stmt.free()
+      return !isSpouse
+    })
+    
+    // 如果过滤后没有根节点，返回第一个第1代人员
+    if (roots.length === 0 && allRoots.length > 0) {
+      return [allRoots[0]]
+    }
+    
+    return roots
+  },
+
+  // 递归获取完整的树形数据
+  getTreeData() {
+    const roots = this.getRootPersons()
+    return roots.map(root => this.buildTreeNode(root))
+  },
+
+  // 构建树节点
+  buildTreeNode(person, parent = null) {
+    const node = {
+      id: person.id,
+      name: person.name,
+      gender: person.gender,
+      generation: person.generation,
+      birth_date: person.birth_date,
+      death_date: person.death_date,
+      bio: person.bio,
+      photo_path: person.photo_path,
+      parent: parent,
+      children: []
+    }
+
+    // 获取配偶
+    const spouses = this.getSpouses(person.id)
+    node.spouses = spouses
+
+    // 获取子女（只包括以当前人员为直接父节点的子女）
+    const children = this.getChildren(person.id)
+    node.children = children.map(child => this.buildTreeNode(child, node))
+
+    return node
+  },
+
+  // 保存照片到文件系统
+  async savePhoto(fileName, dataUrl, personName) {
+    if (!photosDirHandle) {
+      throw new Error('照片目录未初始化，请先打开数据库文件')
+    }
+
+    try {
+      // 创建以姓名命名的子文件夹
+      const safeName = personName.replace(/[^a-zA-Z0-9\u4e00-\u9fa5]/g, '_')
+      const personDirHandle = await photosDirHandle.getDirectoryHandle(safeName, { create: true })
+
+      // 将 base64 数据转换为 Blob
+      const base64Data = dataUrl.split(',')[1]
+      const binaryString = atob(base64Data)
+      const bytes = new Uint8Array(binaryString.length)
+      for (let i = 0; i < binaryString.length; i++) {
+        bytes[i] = binaryString.charCodeAt(i)
+      }
+
+      // 保存文件
+      const fileHandle = await personDirHandle.getFileHandle(fileName, { create: true })
+      const writable = await fileHandle.createWritable()
+      await writable.write(bytes)
+      await writable.close()
+
+      // 返回相对路径
+      return `photos/${safeName}/${fileName}`
+    } catch (error) {
+      console.error('保存照片到文件系统失败:', error)
+      throw error
+    }
+  },
+
+  // 获取照片
+  async getPhoto(photoPath) {
+    if (!photosDirHandle) {
+      return null
+    }
+
+    try {
+      const parts = photoPath.replace('photos/', '').split('/')
+      if (parts.length >= 2) {
+        const [safeName, ...fileNameParts] = parts
+        const fileName = fileNameParts.join('/')
+
+        const personDirHandle = await photosDirHandle.getDirectoryHandle(safeName)
+        const fileHandle = await personDirHandle.getFileHandle(fileName)
+        const file = await fileHandle.getFile()
+        const buffer = await file.arrayBuffer()
+        const bytes = new Uint8Array(buffer)
+        
+        // 使用更安全的方式转换 base64，避免大文件超出参数限制
+        let binary = ''
+        const len = bytes.byteLength
+        for (let i = 0; i < len; i++) {
+          binary += String.fromCharCode(bytes[i])
+        }
+        const base64 = btoa(binary)
+        return `data:image/jpeg;base64,${base64}`
+      }
+
+      return null
+    } catch (error) {
+      // 文件不存在时静默返回 null
+      return null
+    }
+  },
+
+  // 删除照片
+  async deletePhoto(photoPath) {
+    if (!photosDirHandle) {
+      return
+    }
+
+    try {
+      const parts = photoPath.replace('photos/', '').split('/')
+      if (parts.length >= 2) {
+        const [safeName, ...fileNameParts] = parts
+        const fileName = fileNameParts.join('/')
+
+        const personDirHandle = await photosDirHandle.getDirectoryHandle(safeName)
+        const fileHandle = await personDirHandle.getFileHandle(fileName)
+        await fileHandle.remove()
+      }
+    } catch (error) {
+      console.error('删除照片失败:', error)
+    }
+  }
+}
+
+export default GenealogyDB

@@ -1,0 +1,516 @@
+<template>
+  <div class="management-page">
+    <div class="page-toolbar">
+      <div class="toolbar-left">
+        <el-button type="primary" @click="handleOpenDb">
+          <el-icon><FolderOpened /></el-icon>
+          打开数据库
+        </el-button>
+        <el-button @click="handleSaveDb" :disabled="!state.dbLoaded">
+          <el-icon><Download /></el-icon>
+          保存
+        </el-button>
+        <el-button @click="handleSaveAsDb" :disabled="!state.dbLoaded">
+          <el-icon><Download /></el-icon>
+          另存为
+        </el-button>
+      </div>
+      
+      <div class="toolbar-right">
+        <el-button type="success" @click="handleAddFirstPerson" :disabled="!state.dbLoaded || hasFirstPerson">
+          <el-icon><Plus /></el-icon>
+          添加始祖
+        </el-button>
+        <el-button type="info" @click="handleGanZhiConversion">
+          <el-icon><Calendar /></el-icon>
+          干支纪年转换
+        </el-button>
+      </div>
+    </div>
+    
+    <el-row :gutter="20" class="main-content" v-if="state.dbLoaded">
+      <el-col :span="16">
+        <GenealogyTree
+          ref="treeRef"
+          @select="handleSelectPerson"
+          @add-spouse="handleAddSpouse"
+          @add-child="handleAddChild"
+          @add-first-person="handleAddFirstPerson"
+          @reorder-children="handleReorderChildren"
+        />
+      </el-col>
+      
+      <el-col :span="8">
+        <PersonEditor
+          :person="state.selectedPerson"
+          @saved="handlePersonSaved"
+          @deleted="handlePersonDeleted"
+          @view-person="handleViewPerson"
+        />
+      </el-col>
+    </el-row>
+    
+    <el-empty v-else description="请先打开或创建数据库" :image-size="200">
+      <template #description>
+        <p>点击"打开数据库"加载已有族谱</p>
+        <p>或点击"另存为"创建新族谱</p>
+      </template>
+      <div class="empty-actions">
+        <el-button type="primary" @click="handleOpenDb">打开数据库</el-button>
+        <el-button @click="handleSaveAsDb">创建新族谱</el-button>
+      </div>
+    </el-empty>
+
+    <!-- 添加人员对话框 -->
+    <el-dialog
+      v-model="addPersonDialogVisible"
+      :title="addPersonDialogTitle"
+      width="500px"
+      destroy-on-close
+    >
+      <el-form :model="addPersonForm" label-width="100px" :rules="addPersonRules" ref="addPersonFormRef">
+        <el-form-item label="姓名" prop="name">
+          <el-input v-model="addPersonForm.name" placeholder="请输入姓名" />
+        </el-form-item>
+        
+        <el-form-item label="性别" prop="gender">
+          <el-radio-group v-model="addPersonForm.gender">
+            <el-radio label="M">男</el-radio>
+            <el-radio label="F">女</el-radio>
+          </el-radio-group>
+        </el-form-item>
+        
+        <el-form-item label="字">
+          <el-input v-model="addPersonForm.zi" placeholder="请输入字" />
+        </el-form-item>
+        
+        <el-form-item label="号">
+          <el-input v-model="addPersonForm.hao" placeholder="请输入号" />
+        </el-form-item>
+        
+        <el-form-item label="排行">
+          <el-input v-model="addPersonForm.排行" placeholder="如：长子、次子、长女等" />
+        </el-form-item>
+        
+        <el-form-item label="出生日期">
+          <el-input v-model="addPersonForm.birth_date" placeholder="YYYY-MM-DD" />
+        </el-form-item>
+        
+        <el-form-item label="逝世日期">
+          <el-input v-model="addPersonForm.death_date" placeholder="YYYY-MM-DD" />
+        </el-form-item>
+        
+        <el-form-item label="享年">
+          <el-input-number v-model="addPersonForm.age_at_death" :min="0" :max="150" placeholder="请输入享年" />
+        </el-form-item>
+        
+        <el-form-item label="职业">
+          <el-input v-model="addPersonForm.occupation" placeholder="请输入职业" />
+        </el-form-item>
+        
+        <el-form-item label="生平事迹">
+          <el-input
+            v-model="addPersonForm.bio"
+            type="textarea"
+            :rows="3"
+            placeholder="请输入个人简介、生平事迹等"
+          />
+        </el-form-item>
+      </el-form>
+      
+      <template #footer>
+        <span class="dialog-footer">
+          <el-button @click="addPersonDialogVisible = false">取消</el-button>
+          <el-button type="primary" @click="handleAddPersonConfirm" :loading="addPersonLoading">确定</el-button>
+        </span>
+      </template>
+    </el-dialog>
+  </div>
+</template>
+
+<script setup>
+import { ref, reactive, inject, computed } from 'vue'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import { FolderOpened, Download, Plus, Calendar } from '@element-plus/icons-vue'
+import GenealogyTree from '../components/GenealogyTree.vue'
+import PersonEditor from '../components/PersonEditor.vue'
+import { GenealogyDB } from '../utils/db'
+
+// 从全局状态获取数据库状态
+const { state, actions } = inject('store')
+const treeRef = ref(null)
+
+// 检查是否存在始祖（第1代人员）
+const hasFirstPerson = computed(() => {
+  if (!state.dbLoaded) return false
+  try {
+    const roots = GenealogyDB.getRootPersons()
+    return roots.length > 0
+  } catch (error) {
+    return false
+  }
+})
+
+// 添加人员对话框相关
+const addPersonDialogVisible = ref(false)
+const addPersonDialogTitle = ref('')
+const addPersonLoading = ref(false)
+const addPersonFormRef = ref(null)
+const addPersonForm = reactive({
+  name: '',
+  gender: 'M',
+  zi: '',
+  hao: '',
+  排行: '',
+  birth_date: '',
+  death_date: '',
+  age_at_death: null,
+  occupation: '',
+  bio: '',
+  generation: 1
+})
+const addPersonRules = {
+  name: [{ required: true, message: '请输入姓名', trigger: 'blur' }],
+  gender: [{ required: true, message: '请选择性别', trigger: 'change' }]
+}
+
+// 当前添加人员的类型和关联人员
+const addPersonType = ref('') // 'spouse', 'child', 'first'
+const addPersonRelation = ref(null)
+
+// 打开添加人员对话框
+const openAddPersonDialog = (type, relationPerson = null) => {
+  addPersonType.value = type
+  addPersonRelation.value = relationPerson
+  
+  // 重置表单
+  Object.assign(addPersonForm, {
+    name: '',
+    gender: type === 'spouse' ? (relationPerson?.gender === 'M' ? 'F' : 'M') : 'M',
+    zi: '',
+    hao: '',
+    排行: '',
+    birth_date: '',
+    death_date: '',
+    age_at_death: null,
+    occupation: '',
+    bio: '',
+    generation: type === 'child' ? (relationPerson?.generation + 1) : (relationPerson?.generation || 1)
+  })
+  
+  // 设置对话框标题
+  if (type === 'spouse') {
+    addPersonDialogTitle.value = `为 ${relationPerson?.name} 添加配偶`
+  } else if (type === 'child') {
+    addPersonDialogTitle.value = `为 ${relationPerson?.name} 添加子女`
+  } else {
+    addPersonDialogTitle.value = '添加始祖'
+  }
+  
+  addPersonDialogVisible.value = true
+}
+
+// 确认添加人员
+const handleAddPersonConfirm = async () => {
+  if (!addPersonFormRef.value) return
+  
+  await addPersonFormRef.value.validate(async (valid) => {
+    if (!valid) return
+    
+    addPersonLoading.value = true
+    try {
+      const newPerson = {
+        name: addPersonForm.name,
+        gender: addPersonForm.gender,
+        generation: addPersonForm.generation,
+        zi: addPersonForm.zi || null,
+        hao: addPersonForm.hao || null,
+        排行: addPersonForm.排行 || null,
+        birth_date: addPersonForm.birth_date || null,
+        death_date: addPersonForm.death_date || null,
+        age_at_death: addPersonForm.age_at_death || null,
+        occupation: addPersonForm.occupation || null,
+        bio: addPersonForm.bio || null
+      }
+      
+      const newId = GenealogyDB.addPerson(newPerson)
+      
+      // 根据类型创建关系
+      if (addPersonType.value === 'spouse' && addPersonRelation.value) {
+        const husbandId = addPersonRelation.value.gender === 'M' ? addPersonRelation.value.id : newId
+        const wifeId = addPersonRelation.value.gender === 'M' ? newId : addPersonRelation.value.id
+        const spouses = GenealogyDB.getSpouses(husbandId)
+        const marriageOrder = spouses.length + 1
+        GenealogyDB.addMarriage(husbandId, wifeId, marriageOrder)
+      } else if (addPersonType.value === 'child' && addPersonRelation.value) {
+        GenealogyDB.addParentChild(addPersonRelation.value.id, newId, addPersonRelation.value.gender === 'M' ? 'father' : 'mother')
+      }
+      
+      // 实时保存到数据库
+      await GenealogyDB.saveFile()
+      
+      ElMessage.success('添加成功')
+      addPersonDialogVisible.value = false
+      
+      if (treeRef.value) {
+        treeRef.value.loadTreeData()
+      }
+      
+      // 选中新添加的人员
+      actions.setSelectedPerson({ ...newPerson, id: newId })
+    } catch (error) {
+      console.error('添加失败:', error)
+      ElMessage.error('添加失败: ' + error.message)
+    } finally {
+      addPersonLoading.value = false
+    }
+  })
+}
+
+// 打开数据库
+const handleOpenDb = async () => {
+  const success = await GenealogyDB.openFile()
+  if (success) {
+    actions.setDbLoaded(true)
+    ElMessage.success('数据库加载成功')
+    
+    if (treeRef.value) {
+      treeRef.value.loadTreeData()
+    }
+  }
+}
+
+// 保存数据库
+const handleSaveDb = async () => {
+  await GenealogyDB.saveFile()
+}
+
+// 另存为
+const handleSaveAsDb = async () => {
+  if (!GenealogyDB.getDb()) {
+    await GenealogyDB.init()
+  }
+  const success = await GenealogyDB.saveAsFile()
+  if (success) {
+    actions.setDbLoaded(true)
+    ElMessage.success('数据库创建成功')
+  }
+}
+
+// 选择人员
+const handleSelectPerson = (person) => {
+  actions.setSelectedPerson(person)
+}
+
+// 添加始祖
+const handleAddFirstPerson = () => {
+  openAddPersonDialog('first')
+}
+
+// 添加配偶
+const handleAddSpouse = (person) => {
+  openAddPersonDialog('spouse', person)
+}
+
+// 添加子女
+const handleAddChild = (person) => {
+  openAddPersonDialog('child', person)
+}
+
+// 人员保存后
+const handlePersonSaved = () => {
+  if (treeRef.value) {
+    treeRef.value.loadTreeData()
+  }
+  
+  // 重新加载当前选中人员的数据（以获取最新的 photo_path 等字段）
+  if (state.selectedPerson && state.selectedPerson.id) {
+    const updatedPerson = GenealogyDB.getPerson(state.selectedPerson.id)
+    if (updatedPerson) {
+      actions.setSelectedPerson(updatedPerson)
+    }
+  }
+}
+
+// 人员删除后
+const handlePersonDeleted = () => {
+  actions.setSelectedPerson(null)
+  if (treeRef.value) {
+    treeRef.value.loadTreeData()
+  }
+}
+
+// 查看人员
+const handleViewPerson = (personId) => {
+  const person = GenealogyDB.getPerson(personId)
+  if (person) {
+    actions.setSelectedPerson(person)
+  }
+}
+
+// 处理子节点重新排序
+const handleReorderChildren = async (data) => {
+  const { parentId, fromIndex, toIndex } = data
+  console.log('处理排序:', { parentId, fromIndex, toIndex })
+  try {
+    // 调用数据库方法重新排序
+    GenealogyDB.reorderChildren(parentId, fromIndex, toIndex)
+    // 实时保存到数据库
+    await GenealogyDB.saveFile()
+    console.log('排序保存成功')
+    // 重新加载树数据以反映新的顺序
+    if (treeRef.value) {
+      // 延迟加载，确保数据库操作完成
+      setTimeout(() => {
+        treeRef.value.loadTreeData()
+        console.log('树数据重新加载')
+        ElMessage.success('排序成功')
+      }, 100)
+    }
+  } catch (error) {
+    console.error('重新排序失败:', error)
+    ElMessage.error('重新排序失败: ' + error.message)
+  }
+}
+
+// 干支纪年转换
+const handleGanZhiConversion = () => {
+  ElMessageBox.prompt('请输入日期（公历格式：YYYY-MM-DD 或 干支格式：甲子年）', '干支纪年转换', {
+    confirmButtonText: '转换',
+    cancelButtonText: '取消',
+    inputPlaceholder: '例如：2023-01-01 或 甲子年'
+  }).then(({ value }) => {
+    let result = ''
+    if (value.includes('-')) {
+      // 公历转干支
+      result = solarToGanZhi(value)
+    } else {
+      // 干支转公历
+      result = ganZhiToSolar(value)
+    }
+    ElMessageBox.alert(result, '转换结果', {
+      confirmButtonText: '确定'
+    })
+  }).catch(() => {})
+}
+
+// 公历转干支
+const solarToGanZhi = (dateStr) => {
+  const date = new Date(dateStr)
+  if (isNaN(date.getTime())) {
+    return '无效的日期格式'
+  }
+  
+  const year = date.getFullYear()
+  const month = date.getMonth() + 1
+  const day = date.getDate()
+  
+  // 天干地支表
+  const tianGan = ['甲', '乙', '丙', '丁', '戊', '己', '庚', '辛', '壬', '癸']
+  const diZhi = ['子', '丑', '寅', '卯', '辰', '巳', '午', '未', '申', '酉', '戌', '亥']
+  
+  // 计算年干支
+  const yearGan = tianGan[(year - 4) % 10]
+  const yearZhi = diZhi[(year - 4) % 12]
+  const yearGanZhi = yearGan + yearZhi + '年'
+  
+  // 简单的月干支计算（实际更复杂，这里使用简化版）
+  const monthGan = tianGan[((year % 10) * 2 + month) % 10]
+  const monthZhi = diZhi[(month + 1) % 12]
+  const monthGanZhi = monthGan + monthZhi + '月'
+  
+  // 简单的日干支计算（实际更复杂，这里使用简化版）
+  const baseDate = new Date(year, 0, 1)
+  const dayOfYear = Math.floor((date - baseDate) / (1000 * 60 * 60 * 24)) + 1
+  const dayGan = tianGan[(dayOfYear + 3) % 10]
+  const dayZhi = diZhi[(dayOfYear + 1) % 12]
+  const dayGanZhi = dayGan + dayZhi + '日'
+  
+  return `${year}-${month.toString().padStart(2, '0')}-${day.toString().padStart(2, '0')} 对应的干支纪年为：${yearGanZhi} ${monthGanZhi} ${dayGanZhi}`
+}
+
+// 干支转公历（简化版，仅支持年份转换）
+const ganZhiToSolar = (ganZhiStr) => {
+  // 提取干支年份
+  const yearPart = ganZhiStr.match(/([甲乙丙丁戊己庚辛壬癸])([子丑寅卯辰巳午未申酉戌亥])年/)
+  if (!yearPart) {
+    return '无效的干支格式'
+  }
+  
+  const [, gan, zhi] = yearPart
+  const tianGan = ['甲', '乙', '丙', '丁', '戊', '己', '庚', '辛', '壬', '癸']
+  const diZhi = ['子', '丑', '寅', '卯', '辰', '巳', '午', '未', '申', '酉', '戌', '亥']
+  
+  const ganIndex = tianGan.indexOf(gan)
+  const zhiIndex = diZhi.indexOf(zhi)
+  
+  if (ganIndex === -1 || zhiIndex === -1) {
+    return '无效的干支格式'
+  }
+  
+  // 计算对应的公历年份（最近的）
+  const currentYear = new Date().getFullYear()
+  let targetYear = currentYear
+  
+  while (true) {
+    if ((targetYear - 4) % 10 === ganIndex && (targetYear - 4) % 12 === zhiIndex) {
+      break
+    }
+    targetYear--
+    if (targetYear < 1900) {
+      return '无法计算对应的公历年份'
+    }
+  }
+  
+  return `${ganZhiStr} 对应的公历年份为：${targetYear}年`
+}
+</script>
+
+<style scoped>
+.management-page {
+  height: calc(100vh - 144px);
+  display: flex;
+  flex-direction: column;
+  max-width: 1400px;
+  margin: 0 auto;
+  width: 100%;
+}
+
+.page-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: var(--space-4);
+  padding: var(--space-4);
+  background: white;
+  border-radius: 8px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+}
+
+.toolbar-left,
+.toolbar-right {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.main-content {
+  flex: 1;
+  min-height: 0;
+}
+
+.main-content :deep(.el-col) {
+  height: 100%;
+}
+
+.empty-actions {
+  display: flex;
+  gap: var(--space-3);
+  margin-top: var(--space-4);
+}
+
+.dialog-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+</style>
