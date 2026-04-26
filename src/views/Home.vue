@@ -15,7 +15,7 @@
             type="primary"
             size="large"
             class="hero-btn"
-            @click="handleOpenDb"
+            @click="scrollToOrigin"
           >
             探索族谱
             <el-icon><ArrowRight /></el-icon>
@@ -25,7 +25,7 @@
     </section>
 
     <!-- 家族渊源 -->
-    <section class="origin-section">
+    <section class="origin-section" id="origin-section">
       <div class="section-header">
         <h2 class="section-title">家族渊源</h2>
       </div>
@@ -152,45 +152,24 @@ const galleryItems = [
 
 const features = [
   {
-    icon: 'Grid',
+    icon: Grid,
     title: '族谱树状图',
     desc: '可视化呈现家族血脉脉络，清晰展示世代传承与分支繁衍'
   },
   {
-    icon: 'Reading',
+    icon: Reading,
     title: '家族故事',
     desc: '记录历代先贤事迹与家族轶事，让精神财富代代相传'
   },
   {
-    icon: 'User',
+    icon: User,
     title: '成员档案',
     desc: '建立完善的家族成员信息库，记录生平与成就'
   },
   {
-    icon: 'Search',
+    icon: Search,
     title: '寻根问祖',
     desc: '提供寻根溯源工具，帮助族人追溯血脉根源'
-  }
-]
-
-const quickActions = [
-  {
-    icon: 'User',
-    title: '人员管理',
-    desc: '添加、编辑家族成员信息',
-    path: '/management'
-  },
-  {
-    icon: 'Connection',
-    title: '世系图',
-    desc: '查看家族树形结构',
-    path: '/chart'
-  },
-  {
-    icon: 'Printer',
-    title: '输出设置',
-    desc: '打印与导出族谱',
-    path: '/print'
   }
 ]
 
@@ -201,6 +180,10 @@ const handleOpenDb = async () => {
     ElMessage.success('数据库加载成功')
     router.push('/management')
   }
+}
+
+const scrollToOrigin = () => {
+  document.getElementById('origin-section')?.scrollIntoView({ behavior: 'smooth' })
 }
 
 const handleCreateDb = async () => {
@@ -224,9 +207,9 @@ const handleCreateDb = async () => {
 /* ===== Hero 区域 ===== */
 .hero-section {
   text-align: center;
-  padding: 80px var(--space-6) 60px;
+  padding: 10px var(--space-6) 60px;
   background: transparent;
-  min-height: 70vh;
+  min-height: 100vh;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -290,6 +273,7 @@ const handleCreateDb = async () => {
 .hero-btn:hover {
   background: #3d6b5c;
   border-color: #3d6b5c;
+  color: white;
 }
 
 /* ===== 家族渊源 ===== */
@@ -426,7 +410,7 @@ const handleCreateDb = async () => {
   width: 48px;
   height: 48px;
   border-radius: 10px;
-  background: #f0ebe4;
+  background: #ffffff;
   display: inline-flex;
   align-items: center;
   justify-content: center;

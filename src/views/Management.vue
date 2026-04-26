@@ -1,42 +1,19 @@
 <template>
   <div class="management-page">
-    <div class="page-toolbar">
-      <div class="toolbar-left">
-        <el-button type="primary" @click="handleOpenDb">
-          <el-icon><FolderOpened /></el-icon>
-          打开数据库
-        </el-button>
-        <el-button @click="handleSaveDb" :disabled="!state.dbLoaded">
-          <el-icon><Download /></el-icon>
-          保存
-        </el-button>
-        <el-button @click="handleSaveAsDb" :disabled="!state.dbLoaded">
-          <el-icon><Download /></el-icon>
-          另存为
-        </el-button>
-      </div>
-      
-      <div class="toolbar-right">
-        <el-button type="success" @click="handleAddFirstPerson" :disabled="!state.dbLoaded || hasFirstPerson">
-          <el-icon><Plus /></el-icon>
-          添加始祖
-        </el-button>
-        <el-button type="info" @click="handleGanZhiConversion">
-          <el-icon><Calendar /></el-icon>
-          干支纪年转换
-        </el-button>
-      </div>
-    </div>
-    
     <el-row :gutter="20" class="main-content" v-if="state.dbLoaded">
       <el-col :span="16">
         <GenealogyTree
           ref="treeRef"
+          :has-first-person="hasFirstPerson"
           @select="handleSelectPerson"
           @add-spouse="handleAddSpouse"
           @add-child="handleAddChild"
           @add-first-person="handleAddFirstPerson"
           @reorder-children="handleReorderChildren"
+          @open-db="handleOpenDb"
+          @save-db="handleSaveDb"
+          @save-as-db="handleSaveAsDb"
+          @gan-zhi-conversion="handleGanZhiConversion"
         />
       </el-col>
       

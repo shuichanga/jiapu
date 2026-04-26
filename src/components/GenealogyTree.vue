@@ -2,10 +2,32 @@
   <div class="genealogy-tree">
     <div class="tree-header">
       <h3 class="section-title">族谱树</h3>
-      <el-button type="primary" size="small" @click="expandAll">全部展开</el-button>
-      <el-button size="small" @click="collapseAll">全部收起</el-button>
+      <div class="header-actions">
+        <el-button type="primary" size="small" @click="$emit('open-db')">
+          <el-icon><FolderOpened /></el-icon>
+          打开数据库
+        </el-button>
+        <el-button size="small" @click="$emit('save-db')">
+          <el-icon><Download /></el-icon>
+          保存
+        </el-button>
+        <el-button size="small" @click="$emit('save-as-db')">
+          <el-icon><Download /></el-icon>
+          另存为
+        </el-button>
+        <el-button type="success" size="small" @click="$emit('add-first-person')" :disabled="hasFirstPerson">
+          <el-icon><Plus /></el-icon>
+          添加始祖
+        </el-button>
+        <el-button type="info" size="small" @click="$emit('gan-zhi-conversion')">
+          <el-icon><Calendar /></el-icon>
+          纪年转换
+        </el-button>
+        <el-button type="primary" size="small" @click="expandAll">全部展开</el-button>
+        <el-button size="small" @click="collapseAll">全部收起</el-button>
+      </div>
     </div>
-    
+
     <div class="tree-content" ref="treeContainer">
       <TreeNode
           v-for="root in treeData"
@@ -18,7 +40,7 @@
           @add-child="handleAddChild"
           @reorder-children="handleReorderChildren"
         />
-      
+
       <el-empty v-if="treeData.length === 0" description="暂无数据，请添加始祖">
         <el-button type="primary" @click="$emit('add-first-person')">添加始祖</el-button>
       </el-empty>
@@ -28,6 +50,7 @@
 
 <script setup>
 import { ref, watch } from 'vue'
+import { FolderOpened, Download, Plus, Calendar } from '@element-plus/icons-vue'
 import TreeNode from './TreeNode.vue'
 import { GenealogyDB } from '../utils/db'
 
@@ -35,10 +58,24 @@ const props = defineProps({
   data: {
     type: Array,
     default: () => []
+  },
+  hasFirstPerson: {
+    type: Boolean,
+    default: false
   }
 })
 
-const emit = defineEmits(['select', 'add-spouse', 'add-child', 'add-first-person', 'reorder-children'])
+const emit = defineEmits([
+  'select',
+  'add-spouse',
+  'add-child',
+  'add-first-person',
+  'reorder-children',
+  'open-db',
+  'save-db',
+  'save-as-db',
+  'gan-zhi-conversion'
+])
 
 const treeData = ref([])
 const treeContainer = ref(null)
@@ -102,11 +139,13 @@ defineExpose({
   height: 100%;
   display: flex;
   flex-direction: column;
+  margin-top: var(--space-3);
 }
 
 .tree-header {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: var(--space-2);
   margin-bottom: var(--space-3);
   padding-bottom: var(--space-2);
@@ -114,11 +153,23 @@ defineExpose({
 }
 
 .section-title {
-  flex: 1;
   margin: 0;
   font-size: var(--text-lg);
   font-weight: 600;
   color: var(--color-neutral-900);
+  white-space: nowrap;
+}
+
+.header-actions {
+  display: flex;
+  gap: 3px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.header-actions .el-button {
+  margin-left: 0 !important;
+  margin-right: 0 !important;
 }
 
 .tree-content {

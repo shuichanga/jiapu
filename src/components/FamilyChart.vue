@@ -14,6 +14,14 @@
           <el-icon><Minus /></el-icon>
         </el-button>
         <el-button size="small" @click="resetZoom">重置</el-button>
+        <el-button type="primary" size="small" @click="$emit('open-db')">
+          <el-icon><FolderOpened /></el-icon>
+          打开数据库
+        </el-button>
+        <el-button size="small" @click="$emit('refresh')">
+          <el-icon><Refresh /></el-icon>
+          刷新
+        </el-button>
       </div>
     </div>
     
@@ -24,12 +32,14 @@
 <script setup>
 import { ref, onMounted, watch } from 'vue'
 import * as echarts from 'echarts'
-import { Plus, Minus } from '@element-plus/icons-vue'
+import { Plus, Minus, FolderOpened, Refresh } from '@element-plus/icons-vue'
 import { GenealogyDB } from '../utils/db'
 
 const chartRef = ref(null)
 let chart = null
 const chartType = ref('宝塔式')
+
+const emit = defineEmits(['open-db', 'refresh'])
 
 // 初始化图表
 const initChart = () => {
@@ -330,6 +340,7 @@ onMounted(() => {
   height: 100%;
   display: flex;
   flex-direction: column;
+  margin-top: var(--space-3);
 }
 
 .chart-header {
@@ -349,6 +360,11 @@ onMounted(() => {
 .chart-controls {
   display: flex;
   gap: var(--space-1);
+}
+
+.chart-controls .el-button {
+  margin-left: 0 !important;
+  margin-right: 0 !important;
 }
 
 .chart-container {

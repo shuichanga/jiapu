@@ -1,6 +1,23 @@
 :root {
+  /* Element Plus Theme Variables */
+  --el-color-primary: #508674;
+  --el-color-primary-light-9: #e8f2ee;
+  --el-color-primary-light-8: #d1e5dc;
+  --el-color-primary-light-7: #b9d9cf;
+  --el-color-primary-light-6: #a1ccc2;
+  --el-color-primary-light-5: #89bfb5;
+  --el-color-primary-light-4: #71b2a8;
+  --el-color-primary-light-3: #59a59a;
+  --el-color-primary-light-2: #4d9287;
+  --el-color-primary-dark-2: #406b5d;
+  --el-color-primary-dark-1: #365a4f;
+  
+  /* Button Variables */
+  --el-button-hover-bg-color: var(--el-color-primary-light-4);
+  --el-button-hover-text-color: #508674;
+  
   /* Color System */
-  --color-primary: #8b4513;
+  --color-primary: #508674;
   --color-secondary: #c49464;
   --color-neutral-50: #f9fafb;
   --color-neutral-100: #f3f4f6;
@@ -74,6 +91,28 @@ body {
   gap: var(--space-2);
   margin-bottom: var(--space-4);
   flex-wrap: wrap;
+}
+
+/* Element Plus Button Hover Styles */
+.el-button--primary:hover {
+  background-color: #406b5d !important;
+  border-color: #406b5d !important;
+}
+
+.el-button--primary:focus {
+  background-color: #406b5d !important;
+  border-color: #406b5d !important;
+  box-shadow: 0 0 0 2px rgba(80, 134, 116, 0.2) !important;
+}
+
+.el-button:hover {
+  color: #508674;
+}
+
+/* Menu Hover Styles */
+.el-menu-item:hover,
+.el-menu-item.is-active {
+  color: #508674 !important;
 }
 
 /* 滚动条样式 */

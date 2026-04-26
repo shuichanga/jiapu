@@ -13,6 +13,7 @@
           <el-menu-item index="/management">人员管理</el-menu-item>
           <el-menu-item index="/chart">世系图</el-menu-item>
           <el-menu-item index="/print">输出设置</el-menu-item>
+          <el-menu-item index="/statistics">数据统计</el-menu-item>
         </el-menu>
       </div>
     </el-header>
@@ -29,19 +30,21 @@
           <router-link to="/management">人员管理</router-link>
           <router-link to="/chart">世系图</router-link>
           <router-link to="/print">输出设置</router-link>
+          <router-link to="/statistics">数据统计</router-link>
         </div>
         <div class="footer-column">
           <h4>联系方式</h4>
           <p>rao@shuichanga.cn</p>
-          <p>+86 138-0000-0000</p>
+          <a href="https://blog.shuichanga.cn/" target="_blank">Rao's Blog</a>
         </div>
         <div class="footer-column">
           <h4>关于我们</h4>
-          <p>致力于家族文化的传承与发扬，通过数字化手段记录家族历史，凝聚宗亲力量，让家族精神世代相传。</p>
+          <p>致力于家族文化的传承与发扬，通过数字化手段记录家族历史</p>
+          <p>凝聚宗亲力量，让家族精神世代相传</p>
         </div>
       </div>
       <div class="footer-bottom">
-        <p>© 2024 饶氏族谱 · 版权所有 · 隐私政策</p>
+        <p>© 2024 饶氏族谱 · 版权所有</p>
       </div>
     </el-footer>
   </el-container>
@@ -161,6 +164,8 @@ const handleSelectPhotosDir = async () => {
 <style scoped>
 .app-container {
   min-height: 100vh;
+  display: flex;
+  flex-direction: column;
 }
 
 .app-header {
@@ -226,8 +231,8 @@ const handleSelectPhotosDir = async () => {
 .app-main {
   background: #f7f6f3;
   padding: 0;
-  min-height: calc(100vh - 180px);
   margin-top: 60px;
+  flex: 1;
 }
 
 .app-main.no-footer {
@@ -235,10 +240,11 @@ const handleSelectPhotosDir = async () => {
 }
 
 .app-footer {
-  background: #2d3a2d;
+  background: #f0ebe4;
   color: #a0a8a0;
   padding: 48px 16px 24px;
   font-size: 14px;
+  height: auto !important;
 }
 
 .footer-content {
@@ -251,8 +257,8 @@ const handleSelectPhotosDir = async () => {
 }
 
 .footer-column h4 {
-  color: #e0e4e0;
-  font-size: 14px;
+  color: #508674;
+  font-size: 18px;
   font-weight: 600;
   margin-bottom: 16px;
 }
@@ -267,15 +273,15 @@ const handleSelectPhotosDir = async () => {
 }
 
 .footer-column a:hover {
-  color: #e0e4e0;
+  color: #508674;
 }
 
 .footer-bottom {
   text-align: center;
   padding-top: 24px;
   border-top: 1px solid #3d4a3d;
-  font-size: 12px;
-  color: #7a8a7a;
+  font-size: 14px;
+  color: #a0a8a0;
 }
 
 /* 照片目录设置对话框样式 */

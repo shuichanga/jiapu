@@ -37,7 +37,6 @@
             style="display: none"
             @change="handlePhotoChange"
           />
-          <div class="photo-tip">点击照片查看原图</div>
         </div>
       </el-form-item>
 
@@ -102,7 +101,7 @@
         <el-input type="hidden" v-model="form.mother_id" />
       </el-form-item>
       
-      <el-form-item label="上与称谓">
+      <el-form-item label="与上称谓">
         <el-select v-model="form.parent_relationship" placeholder="请选择称谓">
           <el-option label="嗣子" value="嗣子" />
           <el-option label="继子" value="继子" />
@@ -714,6 +713,7 @@ const addChildToMother = async (childId) => {
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
   height: 100%;
   overflow-y: auto;
+  margin-top: var(--space-3);
 }
 
 .editor-header {

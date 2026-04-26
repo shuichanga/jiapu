@@ -28,6 +28,12 @@ const routes = [
     name: 'PrintExport',
     component: PrintExport,
     meta: { title: '输出设置' }
+  },
+  {
+    path: '/statistics',
+    name: 'Statistics',
+    component: () => import('./views/Statistics.vue'),
+    meta: { title: '数据统计' }
   }
 ]
 

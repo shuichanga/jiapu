@@ -669,14 +669,40 @@ export const GenealogyDB = {
     const femaleCount = db.exec("SELECT COUNT(*) as count FROM persons WHERE gender = 'F'")[0]?.values[0][0] || 0
     const maxGeneration = db.exec('SELECT MAX(generation) as max_gen FROM persons')[0]?.values[0][0] || 0
     const marriageCount = db.exec('SELECT COUNT(*) as count FROM marriages')[0]?.values[0][0] || 0
+    const livingCount = db.exec("SELECT COUNT(*) as count FROM persons WHERE death_date IS NULL OR death_date = ''")[0]?.values[0][0] || 0
+    const livingMaleCount = db.exec("SELECT COUNT(*) as count FROM persons WHERE gender = 'M' AND (death_date IS NULL OR death_date = '')")[0]?.values[0][0] || 0
+    const livingFemaleCount = db.exec("SELECT COUNT(*) as count FROM persons WHERE gender = 'F' AND (death_date IS NULL OR death_date = '')")[0]?.values[0][0] || 0
     
     return {
       totalPersons,
       maleCount,
       femaleCount,
       maxGeneration,
-      marriageCount
+      marriageCount,
+      livingCount,
+      livingMaleCount,
+      livingFemaleCount
     }
+  },
+
+  getRecentGenerations(limit = 10) {
+    const result = db.exec(`
+      SELECT generation, COUNT(*) as count 
+      FROM persons 
+      WHERE generation IS NOT NULL
+      GROUP BY generation 
+      ORDER BY generation DESC
+      LIMIT ${parseInt(limit)}
+    `)
+    
+    const data = []
+    if (result.length > 0) {
+      result[0].values.forEach(row => {
+        data.push({ generation: row[0], count: row[1] })
+      })
+    }
+    // 按 generation 升序返回，方便图表从左到右展示
+    return data.reverse()
   },
 
   // ========== 树形数据获取 ==========
@@ -736,6 +762,21 @@ export const GenealogyDB = {
       generation: person.generation,
       birth_date: person.birth_date,
       death_date: person.death_date,
+      age_at_death: person.age_at_death,
+      burial_place: person.burial_place,
+      tomb_address: person.tomb_address,
+      zi: person.zi,
+      hao: person.hao,
+      排行: person.排行,
+      father_id: person.father_id,
+      mother_id: person.mother_id,
+      parent_relationship: person.parent_relationship,
+      family_relationship: person.family_relationship,
+      occupation: person.occupation,
+      official_title: person.official_title,
+      education: person.education,
+      achievements: person.achievements,
+      evaluation: person.evaluation,
       bio: person.bio,
       photo_path: person.photo_path,
       parent: parent,
