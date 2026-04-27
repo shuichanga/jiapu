@@ -34,6 +34,12 @@ const routes = [
     name: 'Statistics',
     component: () => import('./views/Statistics.vue'),
     meta: { title: '数据统计' }
+  },
+  {
+    path: '/map',
+    name: 'MapDashboard',
+    component: () => import('./views/MapDashboard.vue'),
+    meta: { title: '墓地地图' }
   }
 ]
 

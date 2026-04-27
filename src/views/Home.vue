@@ -410,7 +410,6 @@ const handleCreateDb = async () => {
   width: 48px;
   height: 48px;
   border-radius: 10px;
-  background: #ffffff;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -425,6 +424,11 @@ const handleCreateDb = async () => {
 .feature-icon .el-icon svg {
   width: 24px;
   height: 24px;
+  transition: transform 0.3s ease;
+}
+
+.feature-card:hover .feature-icon .el-icon svg {
+  transform: scale(1.2);
 }
 
 .feature-title {

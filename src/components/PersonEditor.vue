@@ -86,7 +86,20 @@
       </el-form-item>
       
       <el-form-item label="墓地地址">
-        <el-input v-model="form.tomb_address" placeholder="请输入墓地详细地址" />
+        <div class="tomb-address-row">
+          <el-input v-model="form.tomb_address" placeholder="请输入墓地详细地址" />
+          <el-button
+            class="geocode-btn"
+            @click="handleGeocode"
+            :loading="geocoding"
+            :disabled="!form.tomb_address"
+          >
+            自动定位
+          </el-button>
+        </div>
+        <div v-if="form.tomb_lng && form.tomb_lat" class="coord-hint">
+          坐标: {{ form.tomb_lng.toFixed(6) }}, {{ form.tomb_lat.toFixed(6) }}
+        </div>
       </el-form-item>
       
       <!-- 家庭关系 -->
@@ -228,10 +241,11 @@
 </template>
 
 <script setup>
-import { ref, reactive, watch, computed } from 'vue'
+import { ref, reactive, watch, computed, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Male, Female, User } from '@element-plus/icons-vue'
+import { User } from '@element-plus/icons-vue'
 import { GenealogyDB } from '../utils/db'
+import { geocodeAddress } from '../utils/amap'
 
 const props = defineProps({
   person: {
@@ -244,6 +258,7 @@ const emit = defineEmits(['saved', 'deleted', 'view-person'])
 
 const formRef = ref(null)
 const saving = ref(false)
+const geocoding = ref(false)
 const photoInputRef = ref(null)
 const photoUrl = ref('')
 
@@ -256,6 +271,8 @@ const form = reactive({
   age_at_death: null,
   burial_place: '',
   tomb_address: '',
+  tomb_lng: null,
+  tomb_lat: null,
   zi: '',
   hao: '',
   排行: '',
@@ -327,6 +344,8 @@ const resetForm = () => {
     age_at_death: null,
     burial_place: '',
     tomb_address: '',
+    tomb_lng: null,
+    tomb_lat: null,
     zi: '',
     hao: '',
     排行: '',
@@ -572,6 +591,8 @@ watch(() => props.person, async (newPerson) => {
       age_at_death: newPerson.age_at_death || null,
       burial_place: newPerson.burial_place || '',
       tomb_address: newPerson.tomb_address || '',
+      tomb_lng: newPerson.tomb_lng || null,
+      tomb_lat: newPerson.tomb_lat || null,
       zi: newPerson.zi || '',
       hao: newPerson.hao || '',
       排行: rankOrder,
@@ -616,6 +637,25 @@ watch(() => props.person, async (newPerson) => {
 }, { immediate: true, deep: true })
 
 // 保存
+const handleGeocode = async () => {
+  if (!form.tomb_address) {
+    ElMessage.warning('请先输入墓地地址')
+    return
+  }
+
+  geocoding.value = true
+  try {
+    const result = await geocodeAddress(form.tomb_address)
+    form.tomb_lng = result.lng
+    form.tomb_lat = result.lat
+    ElMessage.success('地址解析成功')
+  } catch (error) {
+    ElMessage.error(error.message)
+  } finally {
+    geocoding.value = false
+  }
+}
+
 const handleSave = async () => {
   if (!formRef.value) return
   
@@ -901,5 +941,25 @@ const addChildToMother = async (childId) => {
 
 .el-icon.F {
   color: var(--color-pink);
+}
+
+.tomb-address-row {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.tomb-address-row .el-input {
+  flex: 1;
+}
+
+.geocode-btn {
+  flex-shrink: 0;
+}
+
+.coord-hint {
+  font-size: var(--text-sm);
+  color: #6b7280;
+  margin-top: var(--space-1);
 }
 </style>

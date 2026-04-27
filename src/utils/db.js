@@ -193,6 +193,11 @@ export const GenealogyDB = {
     return photosDirHandle !== null
   },
 
+  // 检查数据库是否已加载
+  isLoaded() {
+    return db !== null
+  },
+
   // 设置目录句柄（由 App.vue 调用）
   async setDirectoryHandle(dirHandle) {
     dbDirectoryHandle = dirHandle
@@ -291,6 +296,8 @@ export const GenealogyDB = {
         { name: 'age_at_death', sql: 'ALTER TABLE persons ADD COLUMN age_at_death INTEGER' },
         { name: 'burial_place', sql: 'ALTER TABLE persons ADD COLUMN burial_place TEXT' },
         { name: 'tomb_address', sql: 'ALTER TABLE persons ADD COLUMN tomb_address TEXT' },
+        { name: 'tomb_lng', sql: 'ALTER TABLE persons ADD COLUMN tomb_lng REAL' },
+        { name: 'tomb_lat', sql: 'ALTER TABLE persons ADD COLUMN tomb_lat REAL' },
         { name: 'zi', sql: 'ALTER TABLE persons ADD COLUMN zi TEXT' },
         { name: 'hao', sql: 'ALTER TABLE persons ADD COLUMN hao TEXT' },
         { name: '排行', sql: 'ALTER TABLE persons ADD COLUMN 排行 TEXT' },
@@ -331,8 +338,8 @@ export const GenealogyDB = {
     const now = new Date().toISOString()
 
     db.run(`
-      INSERT INTO persons (id, name, gender, generation, birth_date, death_date, age_at_death, burial_place, tomb_address, zi, hao, 排行, father_id, mother_id, parent_relationship, family_relationship, occupation, official_title, education, achievements, evaluation, bio, photo_path, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO persons (id, name, gender, generation, birth_date, death_date, age_at_death, burial_place, tomb_address, tomb_lng, tomb_lat, zi, hao, 排行, father_id, mother_id, parent_relationship, family_relationship, occupation, official_title, education, achievements, evaluation, bio, photo_path, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `, [
       id,
       person.name,
@@ -343,6 +350,8 @@ export const GenealogyDB = {
       person.age_at_death || null,
       person.burial_place || null,
       person.tomb_address || null,
+      person.tomb_lng || null,
+      person.tomb_lat || null,
       person.zi || null,
       person.hao || null,
       person.排行 || null,
@@ -373,7 +382,7 @@ export const GenealogyDB = {
 
     db.run(`
       UPDATE persons
-      SET name = ?, gender = ?, generation = ?, birth_date = ?, death_date = ?, age_at_death = ?, burial_place = ?, tomb_address = ?, zi = ?, hao = ?, 排行 = ?, father_id = ?, mother_id = ?, parent_relationship = ?, family_relationship = ?, occupation = ?, official_title = ?, education = ?, achievements = ?, evaluation = ?, bio = ?, photo_path = ?, updated_at = ?
+      SET name = ?, gender = ?, generation = ?, birth_date = ?, death_date = ?, age_at_death = ?, burial_place = ?, tomb_address = ?, tomb_lng = ?, tomb_lat = ?, zi = ?, hao = ?, 排行 = ?, father_id = ?, mother_id = ?, parent_relationship = ?, family_relationship = ?, occupation = ?, official_title = ?, education = ?, achievements = ?, evaluation = ?, bio = ?, photo_path = ?, updated_at = ?
       WHERE id = ?
     `, [
       person.name,
@@ -384,6 +393,8 @@ export const GenealogyDB = {
       person.age_at_death,
       person.burial_place,
       person.tomb_address,
+      person.tomb_lng || null,
+      person.tomb_lat || null,
       person.zi,
       person.hao,
       person.排行,
@@ -765,6 +776,8 @@ export const GenealogyDB = {
       age_at_death: person.age_at_death,
       burial_place: person.burial_place,
       tomb_address: person.tomb_address,
+      tomb_lng: person.tomb_lng,
+      tomb_lat: person.tomb_lat,
       zi: person.zi,
       hao: person.hao,
       排行: person.排行,

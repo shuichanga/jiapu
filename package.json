@@ -8,6 +8,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@amap/amap-jsapi-loader": "^1.0.1",
     "docx": "^9.6.1",
     "echarts": "^5.4.3",
     "element-plus": "^2.5.0",
