@@ -1,10 +1,9 @@
 <template>
   <main class="map-dashboard-page">
 
-    <section v-if="!dbReady" class="db-not-loaded">
-      <p>请先打开族谱数据库（加载族谱文件）后使用此功能</p>
-      <el-button type="primary" @click="router.push('/management')">前往人员管理</el-button>
-    </section>
+    <el-empty v-if="!dbReady" description="请先打开数据库" :image-size="200">
+      <el-button type="primary" @click="handleOpenDb">打开数据库</el-button>
+    </el-empty>
 
     <section v-else class="map-content">
       <aside class="map-sidebar">
@@ -119,10 +118,7 @@
 import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue'
 import { GenealogyDB } from '../utils/db'
 import { loadAMap, reverseGeocode } from '../utils/amap'
-import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-
-const router = useRouter()
 const mapContainerRef = ref(null)
 const searchKeyword = ref('')
 const activeMarkerId = ref(null)
@@ -154,6 +150,16 @@ onMounted(() => {
   dbReady.value = true
   initMap()
 })
+
+const handleOpenDb = async () => {
+  const success = await GenealogyDB.openFile()
+  if (success) {
+    dbReady.value = true
+    ElMessage.success('数据库加载成功')
+    await nextTick()
+    initMap()
+  }
+}
 
 const allPersons = computed(() => {
   if (!dbReady.value) return []
@@ -383,8 +389,7 @@ function showDetailDialog(person) {
   const detailHtml = `
     <div class="marker-detail">
       <h3>${person.name}</h3>
-      <table>
-        <tr><td>安葬地点</td><td>${person.burial_place || '-'}</td></tr>
+      <table>        
         <tr><td>墓地地址</td><td>${person.tomb_address || '-'}</td></tr>
         <tr><td>生卒日期</td><td>${person.birth_date || '-'} ~ ${person.death_date || '-'}</td></tr>
         <tr><td>字</td><td>${person.zi || '-'}</td></tr>
@@ -414,22 +419,13 @@ onUnmounted(() => {
 
 <style scoped>
 .map-dashboard-page {
+  height: calc(100vh - 60px);
+  display: flex;
+  flex-direction: column;
   max-width: 1400px;
   margin: 0 auto;
+  width: 100%;
   padding: var(--space-3);
-}
-
-
-
-.db-not-loaded {
-  text-align: center;
-  padding: var(--space-16);
-  color: #6b7280;
-}
-
-.db-not-loaded p {
-  font-size: var(--text-lg);
-  margin-bottom: var(--space-4);
 }
 
 .map-content {

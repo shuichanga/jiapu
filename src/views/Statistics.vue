@@ -1,6 +1,8 @@
 <template>
   <div class="statistics-page">
-    <el-empty v-if="!dbLoaded" description="请先打开数据库" :image-size="120" />
+    <el-empty v-if="!dbLoaded" description="请先打开数据库" :image-size="200">
+      <el-button type="primary" @click="handleOpenDb">打开数据库</el-button>
+    </el-empty>
 
     <template v-else>
       <!-- 上排统计卡片 -->
@@ -60,8 +62,9 @@
 import { ref, onMounted, watch, inject, computed, nextTick } from 'vue'
 import * as echarts from 'echarts'
 import { GenealogyDB } from '../utils/db'
+import { ElMessage } from 'element-plus'
 
-const { state } = inject('store')
+const { state, actions } = inject('store')
 const dbLoaded = computed(() => state.dbLoaded)
 
 const stats = ref({
@@ -89,6 +92,15 @@ const loadStats = () => {
       initGenderPie1()
       initGenderPie2()
     })
+  }
+}
+
+const handleOpenDb = async () => {
+  const success = await GenealogyDB.openFile()
+  if (success) {
+    actions.setDbLoaded(true)
+    ElMessage.success('数据库加载成功')
+    loadStats()
   }
 }
 
@@ -279,9 +291,11 @@ onMounted(() => {
 
 <style scoped>
 .statistics-page {
-  max-width: 1200px;
+  height: calc(100vh - 60px);
+  max-width: 1400px;
   margin: 0 auto;
-  padding: 24px;
+  width: 100%;
+  padding: var(--space-3);
 }
 
 .stats-row {

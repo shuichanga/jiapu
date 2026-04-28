@@ -46,7 +46,7 @@
         </div>
       </div>
       <div class="footer-bottom">
-        <p>© 2024 饶氏族谱 · 版权所有</p>
+        <p>© 2026 饶氏族谱 · 版权所有</p>
       </div>
     </el-footer>
   </el-container>

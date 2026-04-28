@@ -17,7 +17,12 @@
       class="editor-form"
     >
       <!-- 基本信息 -->
-      <h4 class="form-section-title">基本信息</h4>
+      <div class="section-header">
+        <h4 class="form-section-title">基本信息</h4>
+        <el-button size="small" @click="showZibeiManager = true">
+          字辈管理
+        </el-button>
+      </div>
 
       <!-- 照片上传区域 -->
       <el-form-item label="照片">
@@ -55,34 +60,45 @@
         <el-input-number v-model="form.generation" :min="1" :max="50" />
       </el-form-item>
       
-      <el-form-item label="排行">
-        <el-input v-model="form.排行" placeholder="如：长子、次子、长女等" />
+      <el-form-item label="字辈/排行">
+        <div class="zibei-paihing-row">
+          <el-select
+            v-model="form.zibei"
+            placeholder="请选择字辈"
+            clearable
+            filterable
+            allow-create
+            default-first-option
+          >
+            <el-option
+              v-for="item in zibeiOptions"
+              :key="item.id"
+              :label="item.name"
+              :value="item.name"
+            />
+          </el-select>
+          <el-input v-model="form.排行" placeholder="如：长子、次子、长女等" />
+        </div>
       </el-form-item>
       
-      <el-form-item label="字">
-        <el-input v-model="form.zi" placeholder="请输入字" />
-      </el-form-item>
-      
-      <el-form-item label="号">
-        <el-input v-model="form.hao" placeholder="请输入号" />
-      </el-form-item>
+      <el-form-item label="字号">
+        <div class="public-row">
+         <el-input v-model="form.zi" placeholder="请输入字" />
+         <el-input v-model="form.hao" placeholder="请输入号" />
+        </div>
+      </el-form-item>      
       
       <!-- 出生日期信息 -->
       <h4 class="form-section-title">生卒信息</h4>
-      <el-form-item label="出生日期">
-        <el-input v-model="form.birth_date" placeholder="请输入出生日期 (YYYY-MM-DD)" />
-      </el-form-item>
-      
-      <el-form-item label="逝世日期">
-        <el-input v-model="form.death_date" placeholder="请输入逝世日期 (YYYY-MM-DD)" />
+      <el-form-item label="生卒日期">
+        <div class="public-row">
+          <el-input v-model="form.birth_date" placeholder="出生日期" />
+          <el-input v-model="form.death_date" placeholder="逝世日期" />
+        </div>
       </el-form-item>
       
       <el-form-item label="享年">
         <el-input-number v-model="form.age_at_death" :min="0" :max="150" placeholder="请输入享年" />
-      </el-form-item>
-      
-      <el-form-item label="安葬地点">
-        <el-input v-model="form.burial_place" placeholder="请输入安葬地点" />
       </el-form-item>
       
       <el-form-item label="墓地地址">
@@ -104,14 +120,13 @@
       
       <!-- 家庭关系 -->
       <h4 class="form-section-title">家庭关系</h4>
-      <el-form-item label="父亲">
-        <el-input v-model="form.father_name" placeholder="请输入父亲名称" :disabled="true" />
-        <el-input type="hidden" v-model="form.father_id" />
-      </el-form-item>
-      
-      <el-form-item label="母亲">
-        <el-input v-model="form.mother_name" placeholder="请输入母亲名称" :disabled="true" />
-        <el-input type="hidden" v-model="form.mother_id" />
+      <el-form-item label="父母">
+        <div class="public-row">
+          <el-input v-model="form.father_name" placeholder="父亲姓名" :disabled="true" />
+          <el-input type="hidden" v-model="form.father_id" />
+          <el-input v-model="form.mother_name" placeholder="母亲姓名" :disabled="true" />
+          <el-input type="hidden" v-model="form.mother_id" />
+        </div>
       </el-form-item>
       
       <el-form-item label="与上称谓">
@@ -142,13 +157,12 @@
       
       <!-- 职业成就 -->
       <h4 class="form-section-title">职业成就</h4>
-      <el-form-item label="职业">
-        <el-input v-model="form.occupation" placeholder="请输入职业" />
-      </el-form-item>
-      
-      <el-form-item label="官职">
-        <el-input v-model="form.official_title" placeholder="请输入官职" />
-      </el-form-item>
+      <el-form-item label="职业/官职">
+        <div class="public-row">
+          <el-input v-model="form.occupation" placeholder="请输入职业" />
+          <el-input v-model="form.official_title" placeholder="请输入官职" />
+        </div>
+      </el-form-item>      
       
       <el-form-item label="学历">
         <el-input v-model="form.education" placeholder="请输入学历" />
@@ -187,6 +201,9 @@
     </el-form>
 
     <el-empty v-else description="请选择或添加人员" />
+
+    <!-- 字辈管理对话框 -->
+    <ZibeiManager v-model="showZibeiManager" @saved="handleZibeiSaved" />
 
     <!-- 原图查看对话框 -->
     <el-dialog v-model="viewOriginalDialogVisible" title="原图" width="60%">
@@ -246,6 +263,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { User } from '@element-plus/icons-vue'
 import { GenealogyDB } from '../utils/db'
 import { geocodeAddress } from '../utils/amap'
+import ZibeiManager from './ZibeiManager.vue'
 
 const props = defineProps({
   person: {
@@ -269,7 +287,7 @@ const form = reactive({
   birth_date: null,
   death_date: null,
   age_at_death: null,
-  burial_place: '',
+  zibei: '',
   tomb_address: '',
   tomb_lng: null,
   tomb_lat: null,
@@ -300,6 +318,18 @@ const spouses = ref([])
 const children = ref([])
 const possibleChildren = ref([])
 const showChildSelection = ref(false)
+const showZibeiManager = ref(false)
+const zibeiOptions = ref([])
+
+// 加载字辈列表
+const loadZibeiOptions = () => {
+  zibeiOptions.value = GenealogyDB.getZibeiList()
+}
+
+// 字辈保存后回调
+const handleZibeiSaved = () => {
+  loadZibeiOptions()
+}
 
 // 加载相关人员
 const loadRelatedPersons = (personId) => {
@@ -342,7 +372,7 @@ const resetForm = () => {
     birth_date: null,
     death_date: null,
     age_at_death: null,
-    burial_place: '',
+    zibei: '',
     tomb_address: '',
     tomb_lng: null,
     tomb_lat: null,
@@ -539,6 +569,9 @@ const savePhotoToDb = async (originalFile, thumbnailDataUrl, personName, timesta
 
 // 监听人员变化
 watch(() => props.person, async (newPerson) => {
+  // 加载字辈选项
+  loadZibeiOptions()
+
   if (newPerson) {
     // 自动填充父亲ID和名称（从树状结构的父级获取）
     let fatherId = newPerson.father_id || ''
@@ -589,7 +622,7 @@ watch(() => props.person, async (newPerson) => {
       birth_date: newPerson.birth_date || null,
       death_date: newPerson.death_date || null,
       age_at_death: newPerson.age_at_death || null,
-      burial_place: newPerson.burial_place || '',
+      zibei: newPerson.zibei || '',
       tomb_address: newPerson.tomb_address || '',
       tomb_lng: newPerson.tomb_lng || null,
       tomb_lat: newPerson.tomb_lat || null,
@@ -664,15 +697,21 @@ const handleSave = async () => {
     
     saving.value = true
     try {
+      // 清理表单数据，将 undefined 转为 null
+      const cleanData = {}
+      for (const key in form) {
+        cleanData[key] = form[key] === undefined ? null : form[key]
+      }
+      
       if (props.person && props.person.id) {
         // 更新
-        GenealogyDB.updatePerson(props.person.id, form)
+        GenealogyDB.updatePerson(props.person.id, cleanData)
         // 实时保存到数据库
         await GenealogyDB.saveFile()
       } else {
         // 新增
-        const newId = GenealogyDB.addPerson(form)
-        form.id = newId
+        const newId = GenealogyDB.addPerson(cleanData)
+        cleanData.id = newId
         // 实时保存到数据库
         await GenealogyDB.saveFile()
       }
@@ -774,6 +813,21 @@ const addChildToMother = async (childId) => {
 
 .editor-form {
   max-width: 600px;
+}
+
+.section-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin: var(--space-4) 0 var(--space-2) 0;
+  padding-bottom: var(--space-1);
+  border-bottom: 1px solid var(--color-neutral-200);
+}
+
+.section-header .form-section-title {
+  margin: 0;
+  border-bottom: none;
+  padding-bottom: 0;
 }
 
 .form-section-title {
@@ -950,6 +1004,25 @@ const addChildToMother = async (childId) => {
 }
 
 .tomb-address-row .el-input {
+  flex: 1;
+}
+
+.public-row {
+  display: flex;
+  gap: var(--space-1);
+}
+
+.public-row .el-input {
+  flex: 1;
+}
+
+.zibei-paihing-row {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.zibei-paihing-row .el-select,
+.zibei-paihing-row .el-input {
   flex: 1;
 }
 

@@ -23,8 +23,9 @@
           <el-icon><Calendar /></el-icon>
           纪年转换
         </el-button>
-        <el-button type="primary" size="small" @click="expandAll">全部展开</el-button>
-        <el-button size="small" @click="collapseAll">全部收起</el-button>
+        <el-button :type="isAllExpanded ? 'default' : 'primary'" size="small" @click="toggleExpandAll">
+          {{ isAllExpanded ? '全部收起' : '全部展开' }}
+        </el-button>
       </div>
     </div>
 
@@ -80,21 +81,22 @@ const emit = defineEmits([
 const treeData = ref([])
 const treeContainer = ref(null)
 const selectedPersonId = ref(null)
+const isAllExpanded = ref(false)
 
 // 加载树数据
 const loadTreeData = () => {
   treeData.value = GenealogyDB.getTreeData()
 }
 
-// 展开所有节点
-const expandAll = () => {
-  // 通过自定义事件传递
-  document.dispatchEvent(new CustomEvent('tree-expand-all'))
-}
-
-// 收起所有节点
-const collapseAll = () => {
-  document.dispatchEvent(new CustomEvent('tree-collapse-all'))
+// 切换展开/收起所有节点
+const toggleExpandAll = () => {
+  if (isAllExpanded.value) {
+    document.dispatchEvent(new CustomEvent('tree-collapse-all'))
+    isAllExpanded.value = false
+  } else {
+    document.dispatchEvent(new CustomEvent('tree-expand-all'))
+    isAllExpanded.value = true
+  }
 }
 
 // 选择人员

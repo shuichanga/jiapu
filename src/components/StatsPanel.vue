@@ -244,6 +244,7 @@ onMounted(() => {
   align-items: center;
   padding: var(--space-3);
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+  min-height: 120px;
 }
 
 .stat-icon {

@@ -51,8 +51,8 @@
         </div>
       </div>
       <div class="origin-quote">
-        <p>"参天之木，必有其根；怀山之水，必有其源。"</p>
-        <span>—— 家族祖训</span>
+        <p>"参天之木，必有其根；怀山之水，必有其源;人之有祖，亦犹是焉。"</p>
+        <span>—— 张澍《姓氏寻源》</span>
       </div>
     </section>
 
@@ -428,7 +428,7 @@ const handleCreateDb = async () => {
 }
 
 .feature-card:hover .feature-icon .el-icon svg {
-  transform: scale(1.2);
+  transform: scale(1.5);
 }
 
 .feature-title {

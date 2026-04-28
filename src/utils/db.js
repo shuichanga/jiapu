@@ -14,6 +14,8 @@ export const GenealogyDB = {
       const SQL = await initSqlJs({ locateFile: file => wasmUrl })
       db = new SQL.Database()
       this.createTables()
+      // 确保新表存在（用于兼容旧数据库文件）
+      this.ensureTables()
       return db
     } catch (error) {
       console.error('初始化数据库失败:', error)
@@ -34,6 +36,7 @@ export const GenealogyDB = {
         age_at_death INTEGER,
         burial_place TEXT,
         tomb_address TEXT,
+        zibei TEXT,
         zi TEXT,
         hao TEXT,
        排行 TEXT,
@@ -96,6 +99,31 @@ export const GenealogyDB = {
         created_at TEXT DEFAULT (datetime('now'))
       )
     `)
+
+    db.run(`
+      CREATE TABLE IF NOT EXISTS zibei (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL UNIQUE,
+        sort_order INTEGER DEFAULT 0,
+        created_at TEXT DEFAULT (datetime('now'))
+      )
+    `)
+  },
+
+  // 确保所有必要的表都已创建（用于旧数据库迁移）
+  ensureTables() {
+    try {
+      db.run(`
+        CREATE TABLE IF NOT EXISTS zibei (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          name TEXT NOT NULL UNIQUE,
+          sort_order INTEGER DEFAULT 0,
+          created_at TEXT DEFAULT (datetime('now'))
+        )
+      `)
+    } catch (error) {
+      console.error('确保表存在失败:', error)
+    }
   },
 
   // 打开本地文件
@@ -123,6 +151,9 @@ export const GenealogyDB = {
 
       const SQL = await initSqlJs({ locateFile: file => wasmUrl })
       db = new SQL.Database(new Uint8Array(buffer))
+
+      // 确保新表存在（旧数据库迁移）
+      this.ensureTables()
 
       // 重置照片目录句柄，因为打开了新的数据库，需要重新设置照片目录
       photosDirHandle = null
@@ -293,6 +324,7 @@ export const GenealogyDB = {
 
       // 检查并添加缺失的列
       const requiredColumns = [
+        { name: 'zibei', sql: 'ALTER TABLE persons ADD COLUMN zibei TEXT' },
         { name: 'age_at_death', sql: 'ALTER TABLE persons ADD COLUMN age_at_death INTEGER' },
         { name: 'burial_place', sql: 'ALTER TABLE persons ADD COLUMN burial_place TEXT' },
         { name: 'tomb_address', sql: 'ALTER TABLE persons ADD COLUMN tomb_address TEXT' },
@@ -338,12 +370,12 @@ export const GenealogyDB = {
     const now = new Date().toISOString()
 
     db.run(`
-      INSERT INTO persons (id, name, gender, generation, birth_date, death_date, age_at_death, burial_place, tomb_address, tomb_lng, tomb_lat, zi, hao, 排行, father_id, mother_id, parent_relationship, family_relationship, occupation, official_title, education, achievements, evaluation, bio, photo_path, created_at, updated_at)
+      INSERT INTO persons (id, name, gender, generation, birth_date, death_date, age_at_death, burial_place, tomb_address, tomb_lng, tomb_lat, zibei, zi, hao, 排行, father_id, mother_id, parent_relationship, family_relationship, occupation, official_title, education, achievements, evaluation, bio, photo_path, created_at, updated_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `, [
       id,
-      person.name,
-      person.gender,
+      person.name || null,
+      person.gender || null,
       person.generation || 1,
       person.birth_date || null,
       person.death_date || null,
@@ -352,6 +384,7 @@ export const GenealogyDB = {
       person.tomb_address || null,
       person.tomb_lng || null,
       person.tomb_lat || null,
+      person.zibei || null,
       person.zi || null,
       person.hao || null,
       person.排行 || null,
@@ -382,33 +415,34 @@ export const GenealogyDB = {
 
     db.run(`
       UPDATE persons
-      SET name = ?, gender = ?, generation = ?, birth_date = ?, death_date = ?, age_at_death = ?, burial_place = ?, tomb_address = ?, tomb_lng = ?, tomb_lat = ?, zi = ?, hao = ?, 排行 = ?, father_id = ?, mother_id = ?, parent_relationship = ?, family_relationship = ?, occupation = ?, official_title = ?, education = ?, achievements = ?, evaluation = ?, bio = ?, photo_path = ?, updated_at = ?
+      SET name = ?, gender = ?, generation = ?, birth_date = ?, death_date = ?, age_at_death = ?, burial_place = ?, tomb_address = ?, tomb_lng = ?, tomb_lat = ?, zibei = ?, zi = ?, hao = ?, 排行 = ?, father_id = ?, mother_id = ?, parent_relationship = ?, family_relationship = ?, occupation = ?, official_title = ?, education = ?, achievements = ?, evaluation = ?, bio = ?, photo_path = ?, updated_at = ?
       WHERE id = ?
     `, [
-      person.name,
-      person.gender,
+      person.name || null,
+      person.gender || null,
       person.generation,
-      person.birth_date,
-      person.death_date,
-      person.age_at_death,
-      person.burial_place,
-      person.tomb_address,
+      person.birth_date || null,
+      person.death_date || null,
+      person.age_at_death || null,
+      person.burial_place || null,
+      person.tomb_address || null,
       person.tomb_lng || null,
       person.tomb_lat || null,
-      person.zi,
-      person.hao,
-      person.排行,
-      person.father_id,
-      person.mother_id,
-      person.parent_relationship,
-      person.family_relationship,
-      person.occupation,
-      person.official_title,
-      person.education,
-      person.achievements,
-      person.evaluation,
-      person.bio,
-      person.photo_path,
+      person.zibei || null,
+      person.zi || null,
+      person.hao || null,
+      person.排行 || null,
+      person.father_id || null,
+      person.mother_id || null,
+      person.parent_relationship || null,
+      person.family_relationship || null,
+      person.occupation || null,
+      person.official_title || null,
+      person.education || null,
+      person.achievements || null,
+      person.evaluation || null,
+      person.bio || null,
+      person.photo_path || null,
       now,
       id
     ])
@@ -778,6 +812,7 @@ export const GenealogyDB = {
       tomb_address: person.tomb_address,
       tomb_lng: person.tomb_lng,
       tomb_lat: person.tomb_lat,
+      zibei: person.zibei,
       zi: person.zi,
       hao: person.hao,
       排行: person.排行,
@@ -894,6 +929,52 @@ export const GenealogyDB = {
     } catch (error) {
       console.error('删除照片失败:', error)
     }
+  },
+
+  // ========== 字辈管理 ==========
+
+  // 获取所有字辈
+  getZibeiList() {
+    const stmt = db.prepare('SELECT * FROM zibei ORDER BY sort_order, id')
+    const list = []
+    while (stmt.step()) {
+      list.push(stmt.getAsObject())
+    }
+    stmt.free()
+    return list
+  },
+
+  // 添加字辈
+  addZibei(name) {
+    const stmt = db.prepare('SELECT MAX(sort_order) as max_order FROM zibei')
+    let maxOrder = 0
+    if (stmt.step()) {
+      maxOrder = stmt.get()[0] || 0
+    }
+    stmt.free()
+
+    db.run(`
+      INSERT INTO zibei (name, sort_order)
+      VALUES (?, ?)
+    `, [name, maxOrder + 1])
+
+    const result = db.exec('SELECT last_insert_rowid() as id')
+    return result[0]?.values[0][0]
+  },
+
+  // 更新字辈
+  updateZibei(id, name) {
+    db.run('UPDATE zibei SET name = ? WHERE id = ?', [name, id])
+  },
+
+  // 删除字辈
+  deleteZibei(id) {
+    db.run('DELETE FROM zibei WHERE id = ?', [id])
+  },
+
+  // 更新字辈排序
+  updateZibeiOrder(id, sortOrder) {
+    db.run('UPDATE zibei SET sort_order = ? WHERE id = ?', [sortOrder, id])
   }
 }
 
