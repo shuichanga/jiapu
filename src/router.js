@@ -39,7 +39,7 @@ const routes = [
     path: '/map',
     name: 'MapDashboard',
     component: () => import('./views/MapDashboard.vue'),
-    meta: { title: '墓地地图' }
+    meta: { title: '沉眠地图' }
   }
 ]
 
@@ -49,7 +49,7 @@ const router = createRouter({
 })
 
 router.beforeEach((to, from, next) => {
-  document.title = to.meta.title + ' - 家族族谱管理系统'
+  document.title = to.meta.title + ' - 饶氏族谱'
   next()
 })
 

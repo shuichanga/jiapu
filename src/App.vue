@@ -12,7 +12,7 @@
           <el-menu-item index="/">首页</el-menu-item>
           <el-menu-item index="/management">人员管理</el-menu-item>
           <el-menu-item index="/chart">世系图</el-menu-item>
-          <el-menu-item index="/map">安息地图</el-menu-item>          
+          <el-menu-item index="/map">沉眠地图</el-menu-item>          
           <el-menu-item index="/statistics">数据统计</el-menu-item>
           <el-menu-item index="/print">排版打印</el-menu-item>
         </el-menu>
@@ -30,7 +30,7 @@
           <router-link to="/">首页</router-link>
           <router-link to="/chart">世系图</router-link>
           <router-link to="/management">人员管理</router-link>          
-          <router-link to="/map">安息地图</router-link>          
+          <router-link to="/map">沉眠地图</router-link>          
           <router-link to="/statistics">数据统计</router-link>
           <router-link to="/print">排版打印</router-link>
         </div>
