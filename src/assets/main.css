@@ -59,8 +59,8 @@
 }
 
 body {
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-  background: #fdf5e6;
+  font-family: -apple-system, BlinkMacSystemFont, 'Noto Serif SC', Roboto, 'Source Han Serif SC', Arial, sans-serif;
+  background: #e8f2ee;
   color: var(--color-neutral-900);
   line-height: 1.5;
 }

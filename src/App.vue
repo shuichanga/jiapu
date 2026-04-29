@@ -171,7 +171,7 @@ const handleSelectPhotosDir = async () => {
 }
 
 .app-header {
-  background: rgba(255, 255, 255, 0.8);
+  background: rgba(255, 255, 255, 0.5);
   padding: 0;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
   position: fixed;
@@ -179,7 +179,7 @@ const handleSelectPhotosDir = async () => {
   left: 0;
   right: 0;
   z-index: 1000;
-  backdrop-filter: blur(10px);
+  backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(10px);
 }
 
@@ -231,10 +231,11 @@ const handleSelectPhotosDir = async () => {
 }
 
 .app-main {
-  background: #f7f6f3;
+  background: #f3f7f5;
   padding: 0;
   margin-top: 60px;
   flex: 1;
+  overflow-x: hidden;
 }
 
 .app-main.no-footer {

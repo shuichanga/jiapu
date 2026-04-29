@@ -1,6 +1,6 @@
 <template>
-  <div class="home-page">
-    <!-- Hero 区域 -->
+  <div>
+    <!-- Hero 区域 - 移出 home-page 容器，避免被 max-width 约束 -->
     <section class="hero-section">
       <div class="hero-content">
         <h1 class="hero-title">
@@ -24,6 +24,7 @@
       </div>
     </section>
 
+    <div class="home-page">
     <!-- 家族渊源 -->
     <section class="origin-section" id="origin-section">
       <div class="section-header">
@@ -101,6 +102,7 @@
       </div>
     </section>
 
+    </div>
   </div>
 </template>
 
@@ -201,24 +203,46 @@ const handleCreateDb = async () => {
 .home-page {
   max-width: 1200px;
   margin: 0 auto;
-  overflow-x: hidden;
 }
 
 /* ===== Hero 区域 ===== */
 .hero-section {
   text-align: center;
   padding: 10px var(--space-6) 60px;
-  background: transparent;
   min-height: 100vh;
   display: flex;
   align-items: center;
   justify-content: center;
   position: relative;
-  left: 50%;
-  right: 50%;
-  margin-left: -50vw;
-  margin-right: -50vw;
+  
+  /* 确保占满整个视口宽度 */
   width: 100vw;
+  margin-left: calc(-50vw + 50%);
+  
+  /* 背景图片设置 - 支持主流格式：jpg, jpeg, png, webp, gif（包括动态gif） */
+  background-image: url('/images/zupuBJ-1.gif');
+  background-repeat: no-repeat;
+  background-position: center center;
+  /* 确保背景图片占满整个屏幕宽度和高度 */
+  background-size: cover;
+  
+  /* 背景模糊控制 - 可以调整 0px 到 20px */
+  backdrop-filter: blur(0px);
+}
+
+.hero-section::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  /* 背景遮罩层 - 控制背景图片透明度 */
+  /* rgba 参数：红, 绿, 蓝, 透明度(0.0-1.0) */
+  /* 值越小背景越透明，值越大背景图片越不明显 */
+  background-color: rgba(255, 255, 255, 0.6);
+}
+
+.hero-content {
+  position: relative;
+  z-index: 1;
 }
 
 .hero-title {
