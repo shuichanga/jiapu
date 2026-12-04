@@ -29,7 +29,8 @@ export const authState = reactive({
   username: cached?.username || '',
   perm: {
     print: Boolean(cached?.perm?.print),
-    expiresAt: cached?.perm?.expiresAt || null
+    expiresAt: cached?.perm?.expiresAt || null,
+    sync: Boolean(cached?.perm?.sync)
   }
 })
 
@@ -38,7 +39,8 @@ function saveSession({ token, username, perm }) {
   authState.username = username || ''
   authState.perm = {
     print: Boolean(perm?.print),
-    expiresAt: perm?.expiresAt || null
+    expiresAt: perm?.expiresAt || null,
+    sync: Boolean(perm?.sync)
   }
   try {
     localStorage.setItem(TOKEN_KEY, token)
@@ -99,7 +101,8 @@ export async function refreshMe() {
     authState.username = r.username || ''
     authState.perm = {
       print: Boolean(r.perm?.print),
-      expiresAt: r.perm?.expiresAt || null
+      expiresAt: r.perm?.expiresAt || null,
+      sync: Boolean(r.perm?.sync)
     }
     try { localStorage.setItem(USER_KEY, JSON.stringify({ username: authState.username, perm: authState.perm })) } catch { /* 忽略 */ }
   } else if (r.status === 401) {
@@ -117,6 +120,11 @@ export function hasPrintPerm() {
     if (Number.isFinite(t) && t <= Date.now()) return false
   }
   return true
+}
+
+/* perm.sync：站长（在线库发布）权限，无过期概念 */
+export function hasSyncPerm() {
+  return authState.perm.sync === true
 }
 
 /* 登录回跳地址：只接受本站路径（以 / 开头且非协议写法），防开放跳转 */
