@@ -1,13 +1,15 @@
 <script setup>
-import { ref, reactive } from 'vue'
+import { ref, reactive, computed } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { User, Lock } from '@element-plus/icons-vue'
 import { env } from '../utils/siteConfig'
+import { login, register, safeRedirect } from '../utils/auth'
 
 const router = useRouter()
 const route = useRoute()
 
+const mode = ref('login')   // 'login' | 'register'
 const formRef = ref()
 const loading = ref(false)
 const form = reactive({
@@ -16,26 +18,58 @@ const form = reactive({
 })
 
 const rules = {
-  username: [{ required: true, message: '请输入用户名', trigger: 'blur' }],
-  password: [{ required: true, message: '请输入密码', trigger: 'blur' }]
+  username: [
+    { required: true, message: '请输入用户名', trigger: 'blur' },
+    { pattern: /^[A-Za-z0-9_-]{2,32}$/, message: '用户名 2-32 位，仅字母/数字/下划线/中划线', trigger: 'blur' }
+  ],
+  password: [
+    { required: true, message: '请输入密码', trigger: 'blur' },
+    { min: 6, max: 128, message: '密码 6-128 位', trigger: 'blur' }
+  ]
 }
 
-async function handleLogin() {
+const isRegister = computed(() => mode.value === 'register')
+
+function switchMode() {
+  mode.value = isRegister.value ? 'login' : 'register'
+  formRef.value?.clearValidate()
+}
+
+function goAfterAuth() {
+  router.push(safeRedirect(route.query.redirect))
+}
+
+async function submitAuth() {
+  if (!env.apiBase) {
+    ElMessage.info('用户系统即将开放，敬请期待')
+    return
+  }
   if (!formRef.value) return
-  await formRef.value.validate((valid) => {
-    if (!valid) return
-    /* 阶段 5 接入后端登录接口（AUTH），当前为占位提示 */
-    if (!env.apiBase) {
-      ElMessage.info('用户系统即将开放，敬请期待')
+  const valid = await formRef.value.validate().then(() => true).catch(() => false)
+  if (!valid) return
+  loading.value = true
+  try {
+    if (isRegister.value) {
+      const r = await register(form.username.trim(), form.password)
+      if (!r.ok) {
+        ElMessage.error(r.message || '注册失败，请稍后重试')
+        return
+      }
+      ElMessage.success('注册成功，已自动登录')
+    }
+    const r = await login(form.username.trim(), form.password)
+    if (!r.ok) {
+      ElMessage.error(r.message || '登录失败，请稍后重试')
       return
     }
-    ElMessage.info('用户系统即将开放，敬请期待')
-  })
+    goAfterAuth()
+  } finally {
+    loading.value = false
+  }
 }
 
 function goBack() {
-  const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : '/'
-  router.push(redirect)
+  router.push(safeRedirect(route.query.redirect))
 }
 </script>
 
@@ -43,7 +77,7 @@ function goBack() {
   <main class="login-page">
     <section class="login-card" aria-label="用户登录">
       <header class="login-header">
-        <h1>用户登录</h1>
+        <h1>{{ isRegister ? '注册账号' : '用户登录' }}</h1>
         <p class="login-sub">登录后可使用族谱打印与导出功能</p>
       </header>
 
@@ -52,31 +86,34 @@ function goBack() {
         :model="form"
         :rules="rules"
         label-position="top"
-        @submit.prevent="handleLogin"
+        @submit.prevent="submitAuth"
       >
         <el-form-item label="用户名" prop="username">
-          <el-input v-model="form.username" placeholder="请输入用户名" :prefix-icon="User" size="large" />
+          <el-input v-model="form.username" placeholder="2-32 位字母/数字/下划线/中划线" :prefix-icon="User" size="large" />
         </el-form-item>
         <el-form-item label="密码" prop="password">
           <el-input
             v-model="form.password"
             type="password"
-            placeholder="请输入密码"
+            placeholder="至少 6 位"
             :prefix-icon="Lock"
             size="large"
             show-password
-            @keyup.enter="handleLogin"
+            @keyup.enter="submitAuth"
           />
         </el-form-item>
         <el-form-item>
-          <el-button type="primary" class="login-button" size="large" :loading="loading" @click="handleLogin">
-            登 录
+          <el-button type="primary" class="login-button" size="large" :loading="loading" @click="submitAuth">
+            {{ isRegister ? '注 册' : '登 录' }}
           </el-button>
         </el-form-item>
       </el-form>
 
       <footer class="login-footer">
-        <el-button link type="primary" @click="goBack">返回首页</el-button>
+        <el-button link type="primary" @click="switchMode">
+          {{ isRegister ? '已有账号？去登录' : '没有账号？注册一个' }}
+        </el-button>
+        <el-button link @click="goBack">返回</el-button>
       </footer>
     </section>
   </main>

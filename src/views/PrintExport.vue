@@ -46,12 +46,16 @@
 </template>
 
 <script setup>
-import { ref, computed, inject, watch, onUnmounted, nextTick } from 'vue'
-import { ElMessage } from 'element-plus'
+import { ref, computed, inject, watch, onMounted, onUnmounted, nextTick } from 'vue'
+import { useRouter, useRoute } from 'vue-router'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { GenealogyDB } from '../utils/db'
 import { engineDataFromDb } from '../utils/engineAdapter'
+import { authState, refreshMe, hasPrintPerm } from '../utils/auth'
 
 const { state, actions } = inject('store')
+const router = useRouter()
+const route = useRoute()
 
 /* ============ 数据参数（宿主独有：适配层裁剪参数） ============ */
 const startGeneration = ref(1)
@@ -137,6 +141,7 @@ async function initEngine() {
     eng = ZP.create({ mount: inner, src: '/genealogy/index.html', width: '100%', height: '100%' })
     await eng.ready
     /* 谱名/卷号/堂号等族谱信息由用户在引擎自带设置面板填写（引擎自行持久化），宿主不推送 */
+    patchIframePrint()
     await reloadData()
     /* 加载完成、布局稳定后再适配一次，并监听宿主侧尺寸变化 */
     requestAnimationFrame(() => requestAnimationFrame(notifyEngineResize))
@@ -153,8 +158,59 @@ function teardown() {
   if (resizeObserver) { resizeObserver.disconnect(); resizeObserver = null }
   if (eng) { eng.destroy(); eng = null }
   if (mountRef.value) mountRef.value.innerHTML = ''
+  iframePrintOriginal = null
   personCount.value = 0
 }
+
+/* ============ 打印/导出权限拦截 ============
+ * 引擎所有打印触发点（正文打印、封面·封底导出、bridge print/printCover）
+ * 都收敛在 iframe 内的 window.print()，且 iframe 与宿主同源：
+ * eng.ready 后补丁 contentWindow.print，点击时校验登录态与 perm.print，引擎零改动。 */
+let iframePrintOriginal = null
+
+function patchIframePrint() {
+  const win = eng?.iframe?.contentWindow
+  if (!win || win.__zpPrintGated) return
+  iframePrintOriginal = win.print.bind(win)
+  win.__zpPrintGated = true
+  win.print = () => { gatePrint() }
+}
+
+function allowIframePrint() {
+  if (iframePrintOriginal) iframePrintOriginal()
+}
+
+async function gatePrint() {
+  /* 已登录但权限刚开通（支付回调后回跳）→ 先刷新一次会话再放行 */
+  if (authState.token) await refreshMe()
+  if (hasPrintPerm()) {
+    allowIframePrint()
+    return
+  }
+  const back = route.fullPath
+  if (!authState.token) {
+    try {
+      await ElMessageBox.confirm(
+        '打印与导出 PDF 需要登录后使用，是否前往登录？',
+        '需要登录',
+        { confirmButtonText: '前往登录', cancelButtonText: '取消', type: 'info' }
+      )
+    } catch { return }
+    router.push('/login?redirect=' + encodeURIComponent(back))
+  } else {
+    try {
+      await ElMessageBox.confirm(
+        '当前账号暂无打印权限。开通后即可打印排版结果与导出 PDF。',
+        '需要开通打印服务',
+        { confirmButtonText: '去开通', cancelButtonText: '取消', type: 'info' }
+      )
+    } catch { return }
+    router.push('/pricing')
+  }
+}
+
+/* 回到本页时同步一次权限（支付回调开通后重试打印即可放行） */
+onMounted(() => { if (authState.token) refreshMe().catch(() => {}) })
 
 function retryEngine() {
   teardown()

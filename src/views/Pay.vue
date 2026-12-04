@@ -1,8 +1,9 @@
 <script setup>
 import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { env } from '../utils/siteConfig'
+import { authState } from '../utils/auth'
 
 const route = useRoute()
 const router = useRouter()
@@ -35,11 +36,26 @@ async function submitPay() {
     ElMessage.info('支付通道接入中，敬请期待')
     return
   }
+  /* 下单绑定登录账号：支付回调后按订单自动开通该账号的打印权限 */
+  if (!authState.token) {
+    try {
+      await ElMessageBox.confirm(
+        '支付需要先登录账号，支付成功后权限会自动开通到该账号。',
+        '需要登录',
+        { confirmButtonText: '前往登录', cancelButtonText: '取消', type: 'info' }
+      )
+    } catch { return }
+    router.push('/login?redirect=' + encodeURIComponent(route.fullPath))
+    return
+  }
   try {
     submitting.value = true
     const res = await fetch(`${env.apiBase}/api/pay/order`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer ' + authState.token
+      },
       body: JSON.stringify({ planId: planId.value })
     })
     const data = await res.json()
