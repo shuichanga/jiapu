@@ -1,0 +1,277 @@
+<script setup>
+import { computed, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { ElMessage } from 'element-plus'
+import { env } from '../utils/siteConfig'
+
+const route = useRoute()
+const router = useRouter()
+
+/* 套餐数据与 Pricing 页保持一致；正式订单在阶段 5 由后端创建 */
+const plans = {
+  single: { name: '单次打印授权', price: '9.9', desc: '一次族谱排版任务的打印与 PDF 导出权限' },
+  year: { name: '年度会员', price: '29.9', desc: '一年内不限次排版打印，适合多卷编修' },
+  forever: { name: '永久授权', price: '99.0', desc: '一次购买，永久使用全部打印功能' }
+}
+
+const planId = computed(() => route.query.plan && plans[route.query.plan] ? route.query.plan : 'year')
+const plan = computed(() => plans[planId.value])
+
+const payMethod = ref('alipay')
+const agreed = ref(true)
+const submitting = ref(false)
+
+function backToPricing() {
+  router.push('/pricing')
+}
+
+async function submitPay() {
+  if (!agreed.value) {
+    ElMessage.warning('请先阅读并同意服务协议')
+    return
+  }
+  /* 阶段 5：后端已就绪时真实下单；未配置 API_BASE 时保留占位提示 */
+  if (!env.apiBase) {
+    ElMessage.info('支付通道接入中，敬请期待')
+    return
+  }
+  try {
+    submitting.value = true
+    const res = await fetch(`${env.apiBase}/api/pay/order`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ planId: planId.value })
+    })
+    const data = await res.json()
+    if (!res.ok) {
+      ElMessage.error(data.message || '下单失败，请稍后重试')
+      return
+    }
+    /* pageExec 返回的是 HTML 表单字符串，必须渲染并自动提交，禁止 URL 跳转 */
+    const container = document.createElement('div')
+    container.innerHTML = data.paymentHtml
+    container.style.cssText = 'position:fixed;top:0;left:0;width:100%;height:100%;z-index:9999;background:#fff'
+    document.body.appendChild(container)
+    const form = container.querySelector('form')
+    if (form) form.submit()
+    else ElMessage.error('支付表单异常，请稍后重试')
+  } catch (e) {
+    ElMessage.error('网络异常，请稍后重试')
+  } finally {
+    submitting.value = false
+  }
+}
+</script>
+
+<template>
+  <main class="pay-page">
+    <section class="pay-card" aria-label="订单支付">
+      <header class="pay-header">
+        <h1>订单支付</h1>
+      </header>
+
+      <article class="order-info">
+        <h2>订单信息</h2>
+        <dl class="order-rows">
+          <div class="order-row">
+            <dt>商品名称</dt>
+            <dd>{{ plan.name }}</dd>
+          </div>
+          <div class="order-row">
+            <dt>商品描述</dt>
+            <dd>{{ plan.desc }}</dd>
+          </div>
+          <div class="order-row order-amount">
+            <dt>应付金额</dt>
+            <dd><span class="currency">¥</span><span class="amount">{{ plan.price }}</span></dd>
+          </div>
+        </dl>
+      </article>
+
+      <article class="pay-methods">
+        <h2>支付方式</h2>
+        <label class="pay-method" :class="{ active: payMethod === 'alipay' }">
+          <input type="radio" value="alipay" v-model="payMethod" name="pay-method" />
+          <span class="method-icon alipay-icon">支</span>
+          <span class="method-name">支付宝</span>
+          <span class="method-tip">推荐使用，支付后自动开通权限</span>
+        </label>
+        <label class="pay-method disabled">
+          <input type="radio" value="wechat" disabled name="pay-method" />
+          <span class="method-icon wechat-icon">微</span>
+          <span class="method-name">微信支付</span>
+          <span class="method-tip">即将开放</span>
+        </label>
+      </article>
+
+      <footer class="pay-actions">
+        <el-checkbox v-model="agreed">已阅读并同意<a href="javascript:void(0)" @click.stop>《服务协议》</a></el-checkbox>
+        <div class="action-buttons">
+          <el-button @click="backToPricing">返回</el-button>
+          <el-button type="primary" class="pay-button" :loading="submitting" @click="submitPay">
+            立即支付 ¥{{ plan.price }}
+          </el-button>
+        </div>
+      </footer>
+    </section>
+  </main>
+</template>
+
+<style scoped>
+.pay-page {
+  max-width: 640px;
+  margin: 0 auto;
+  padding: var(--space-10) var(--space-6) var(--space-12);
+}
+
+.pay-card {
+  background: #ffffff;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+  padding: var(--space-8);
+}
+
+.pay-header h1 {
+  font-size: 24px;
+  font-weight: 600;
+  color: #111827;
+  margin: 0 0 var(--space-6);
+}
+
+.pay-card h2 {
+  font-size: 16px;
+  font-weight: 600;
+  color: #111827;
+  margin: 0 0 var(--space-4);
+}
+
+.order-info {
+  margin-bottom: var(--space-8);
+}
+
+.order-rows {
+  margin: 0;
+  border: 1px solid #e5e7eb;
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.order-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  padding: var(--space-3) var(--space-4);
+}
+
+.order-row + .order-row {
+  border-top: 1px solid #e5e7eb;
+}
+
+.order-row dt {
+  font-size: 14px;
+  color: #6b7280;
+}
+
+.order-row dd {
+  margin: 0;
+  font-size: 14px;
+  color: #111827;
+}
+
+.order-amount dd {
+  color: #c0392b;
+}
+
+.order-amount .currency {
+  font-size: 14px;
+}
+
+.order-amount .amount {
+  font-size: 24px;
+  font-weight: 600;
+}
+
+.pay-methods {
+  margin-bottom: var(--space-8);
+}
+
+.pay-method {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  border: 1px solid #d1d5db;
+  border-radius: 6px;
+  padding: var(--space-3) var(--space-4);
+  margin-bottom: var(--space-3);
+  cursor: pointer;
+}
+
+.pay-method.active {
+  border-color: var(--color-primary, #4a8b6f);
+  background: #f0f7f4;
+}
+
+.pay-method.disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.method-icon {
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+.alipay-icon {
+  background: #1677ff;
+}
+
+.wechat-icon {
+  background: #07c160;
+}
+
+.method-name {
+  font-size: 14px;
+  color: #111827;
+  font-weight: 600;
+}
+
+.method-tip {
+  font-size: 12px;
+  color: #9ca3af;
+  margin-left: auto;
+}
+
+.pay-actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.pay-actions :deep(.el-checkbox__label) {
+  font-size: 13px;
+  color: #6b7280;
+}
+
+.pay-actions :deep(.el-checkbox__label a) {
+  color: var(--color-primary, #4a8b6f);
+}
+
+.action-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-3);
+}
+
+.pay-button {
+  min-width: 200px;
+}
+</style>

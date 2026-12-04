@@ -2,7 +2,7 @@
   <div class="person-editor">
     <div class="editor-header">
       <h3 class="section-title">人员信息</h3>
-      <div class="header-actions" v-if="person">
+      <div class="header-actions" v-if="person && !readOnly">
         <el-button type="primary" @click="handleSave" :loading="saving">保存</el-button>
         <el-button type="danger" @click="handleDelete" :disabled="!person.id">删除</el-button>
       </div>
@@ -128,7 +128,31 @@
           <el-input type="hidden" v-model="form.mother_id" />
         </div>
       </el-form-item>
-      
+
+      <el-form-item label="本生父">
+        <el-select
+          v-model="form.bf_id"
+          class="bf-jt-select"
+          filterable
+          clearable
+          placeholder="出继者选择本生父（嗣父填上方父亲）"
+        >
+          <el-option v-for="p in malePersonOptions" :key="p.id" :label="personOptionLabel(p)" :value="p.id" />
+        </el-select>
+      </el-form-item>
+
+      <el-form-item label="兼祧">
+        <el-select
+          v-model="form.jt_id"
+          class="bf-jt-select"
+          filterable
+          clearable
+          placeholder="兼祧对象（被兼祧之伯/叔）"
+        >
+          <el-option v-for="p in malePersonOptions" :key="p.id" :label="personOptionLabel(p)" :value="p.id" />
+        </el-select>
+      </el-form-item>
+
       <el-form-item label="与上称谓">
         <el-select v-model="form.parent_relationship" placeholder="请选择称谓">
           <el-option label="嗣子" value="嗣子" />
@@ -258,7 +282,7 @@
 </template>
 
 <script setup>
-import { ref, reactive, watch, computed, onMounted } from 'vue'
+import { ref, reactive, watch, computed, inject, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { User } from '@element-plus/icons-vue'
 import { GenealogyDB } from '../utils/db'
@@ -273,6 +297,9 @@ const props = defineProps({
 })
 
 const emit = defineEmits(['saved', 'deleted', 'view-person'])
+
+const { state: storeState } = inject('store')
+const readOnly = computed(() => storeState.readOnly)
 
 const formRef = ref(null)
 const saving = ref(false)
@@ -298,6 +325,8 @@ const form = reactive({
   father_name: '',
   mother_id: '',
   mother_name: '',
+  bf_id: '',
+  jt_id: '',
   parent_relationship: '',
   family_relationship: '',
   occupation: '',
@@ -320,11 +349,24 @@ const possibleChildren = ref([])
 const showChildSelection = ref(false)
 const showZibeiManager = ref(false)
 const zibeiOptions = ref([])
+const allMalePersons = ref([])
 
 // 加载字辈列表
 const loadZibeiOptions = () => {
   zibeiOptions.value = GenealogyDB.getZibeiList()
 }
+
+// 加载男性人员（本生父/兼祧选择器候选）
+const loadPersonOptions = () => {
+  allMalePersons.value = GenealogyDB.getAllPersons().filter(p => p.gender === 'M')
+}
+
+// 本生父/兼祧候选（排除本人）
+const malePersonOptions = computed(() =>
+  allMalePersons.value.filter(p => p.id !== props.person?.id)
+)
+
+const personOptionLabel = (p) => `${p.name}（${p.generation || '?'}世）`
 
 // 字辈保存后回调
 const handleZibeiSaved = () => {
@@ -383,6 +425,8 @@ const resetForm = () => {
     father_name: '',
     mother_id: '',
     mother_name: '',
+    bf_id: '',
+    jt_id: '',
     parent_relationship: '',
     family_relationship: '',
     occupation: '',
@@ -571,6 +615,8 @@ const savePhotoToDb = async (originalFile, thumbnailDataUrl, personName, timesta
 watch(() => props.person, async (newPerson) => {
   // 加载字辈选项
   loadZibeiOptions()
+  // 加载本生父/兼祧候选
+  loadPersonOptions()
 
   if (newPerson) {
     // 自动填充父亲ID和名称（从树状结构的父级获取）
@@ -633,6 +679,8 @@ watch(() => props.person, async (newPerson) => {
       father_name: fatherName,
       mother_id: motherId,
       mother_name: motherName,
+      bf_id: newPerson.bf_id || '',
+      jt_id: newPerson.jt_id || '',
       parent_relationship: newPerson.parent_relationship || '',
       family_relationship: newPerson.family_relationship || '',
       occupation: newPerson.occupation || '',
@@ -691,7 +739,11 @@ const handleGeocode = async () => {
 
 const handleSave = async () => {
   if (!formRef.value) return
-  
+  if (readOnly.value) {
+    ElMessage.warning('当前展示的是在线库（只读）。请新建本地族谱或打开本地 .db 文件后再编辑。')
+    return
+  }
+
   await formRef.value.validate(async (valid) => {
     if (!valid) return
     
@@ -729,7 +781,11 @@ const handleSave = async () => {
 // 删除
 const handleDelete = async () => {
   if (!props.person || !props.person.id) return
-  
+  if (readOnly.value) {
+    ElMessage.warning('当前展示的是在线库（只读）。请新建本地族谱或打开本地 .db 文件后再编辑。')
+    return
+  }
+
   try {
     // 第一步：确认是否要删除
     await ElMessageBox.confirm('确定要删除此人吗？这将同时删除相关的婚姻和亲子关系。', '警告', {
@@ -770,8 +826,17 @@ const viewPerson = (personId) => {
 // 为女性配偶添加子女
 const addChildToMother = async (childId) => {
   try {
+    if (readOnly.value) {
+      ElMessage.warning('当前展示的是在线库（只读）。请新建本地族谱或打开本地 .db 文件后再编辑。')
+      return
+    }
     // 添加亲子关系（母亲）
     GenealogyDB.addParentChild(props.person.id, childId, 'mother')
+    // 同步写 persons.mother_id（与 parent_child 双轨保持一致）
+    const child = GenealogyDB.getPerson(childId)
+    if (child) {
+      GenealogyDB.updatePerson(childId, { ...child, mother_id: props.person.id })
+    }
     // 实时保存到数据库
     await GenealogyDB.saveFile()
     // 重新加载相关人员
@@ -1014,6 +1079,10 @@ const addChildToMother = async (childId) => {
 
 .public-row .el-input {
   flex: 1;
+}
+
+.bf-jt-select {
+  width: 100%;
 }
 
 .zibei-paihing-row {

@@ -3,7 +3,10 @@ import { reactive, readonly } from 'vue'
 // 全局状态
 const state = reactive({
   dbLoaded: false,
-  selectedPerson: null
+  selectedPerson: null,
+  dbSource: 'none',      // 'none' | 'local' | 'online'
+  readOnly: false,       // 私版在线库只读展示
+  onlineError: ''        // 在线库加载失败提示（不阻塞本地功能）
 })
 
 // 状态管理方法
@@ -13,6 +16,13 @@ const actions = {
   },
   setSelectedPerson(person) {
     state.selectedPerson = person
+  },
+  setDbSource(source) {
+    state.dbSource = source
+    state.readOnly = source === 'online'
+  },
+  setOnlineError(msg) {
+    state.onlineError = msg || ''
   }
 }
 

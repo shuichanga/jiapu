@@ -2,7 +2,7 @@
   <el-container class="app-container">
     <el-header class="app-header">
       <div class="header-content">
-        <h1 class="logo">饶氏族谱</h1>
+        <h1 class="logo">{{ siteConfig.copy.siteName }}</h1>
         <el-menu
           mode="horizontal"
           :router="true"
@@ -12,14 +12,19 @@
           <el-menu-item index="/">首页</el-menu-item>
           <el-menu-item index="/management">人员管理</el-menu-item>
           <el-menu-item index="/chart">世系图</el-menu-item>
-          <el-menu-item index="/map">沉眠地图</el-menu-item>          
+          <el-menu-item index="/map">沉眠地图</el-menu-item>
           <el-menu-item index="/statistics">数据统计</el-menu-item>
           <el-menu-item index="/print">排版打印</el-menu-item>
+          <el-menu-item index="/pricing">打印服务</el-menu-item>
         </el-menu>
       </div>
     </el-header>
     
     <el-main class="app-main" :class="{ 'no-footer': !isHomePage }">
+      <!-- 数据源横幅：仅在线库加载失败时提示（不阻塞本地功能）；正常只读展示不打扰访客 -->
+      <div v-if="state.onlineError" class="source-banner source-banner-error">
+        在线库加载失败：{{ state.onlineError }} · 可新建本地族谱或打开本地文件
+      </div>
       <router-view />
     </el-main>
     
@@ -46,7 +51,7 @@
         </div>
       </div>
       <div class="footer-bottom">
-        <p>© 2026 饶氏族谱 · 版权所有</p>
+        <p>© 2026 {{ siteConfig.copy.siteName }} · 版权所有</p>
       </div>
     </el-footer>
   </el-container>
@@ -89,10 +94,31 @@ import { ElMessage } from 'element-plus'
 import { FolderOpened } from '@element-plus/icons-vue'
 import { useStore } from './utils/store'
 import { GenealogyDB } from './utils/db'
+import { siteConfig, loadSiteConfig, applySeo, isPrivate, env } from './utils/siteConfig'
 
 const route = useRoute()
 const activeMenu = computed(() => route.path)
 const isHomePage = computed(() => route.path === '/')
+
+// 站点配置：环境变量 + 设置表格（CONFIG_URL），逐键兜底
+loadSiteConfig().then(async () => {
+  applySeo()
+  const parts = [route.meta.title || '', siteConfig.copy.siteName, siteConfig.copy.subtitle].filter(Boolean)
+  document.title = parts.join(' - ')
+
+  // 私版：启动拉取在线库只读展示；失败明确提示，不阻塞本地功能
+  if (isPrivate() && env.dbOnlineUrl) {
+    try {
+      await GenealogyDB.loadOnlineDb(env.dbOnlineUrl)
+      actions.setDbSource('online')
+      actions.setDbLoaded(true)
+    } catch (e) {
+      actions.setOnlineError(e?.message || String(e))
+      actions.setDbSource('none')
+      actions.setDbLoaded(false)
+    }
+  }
+})
 
 // 提供全局状态管理
 const { state, actions } = useStore()
@@ -102,9 +128,9 @@ provide('store', { state, actions })
 const photosDirDialogVisible = ref(false)
 const selectingDir = ref(false)
 
-// 监听数据库加载状态，加载成功后提示设置照片目录
+// 监听数据库加载状态，加载成功后提示设置照片目录（在线库只读模式不需要）
 watch(() => state.dbLoaded, (newVal) => {
-  if (newVal && !GenealogyDB.hasPhotosDirectory()) {
+  if (newVal && !GenealogyDB.hasPhotosDirectory() && GenealogyDB.getDbSource() !== 'online') {
     // 数据库已加载，但照片目录未设置，显示对话框
     photosDirDialogVisible.value = true
   }
@@ -236,6 +262,18 @@ const handleSelectPhotosDir = async () => {
   margin-top: 60px;
   flex: 1;
   overflow-x: hidden;
+}
+
+/* 数据源横幅 */
+.source-banner {
+  padding: var(--space-2) var(--space-6);
+  font-size: 13px;
+  border-bottom: 1px solid var(--color-neutral-200);
+}
+
+.source-banner-error {
+  background: #fdf2f1;
+  color: #c0392b;
 }
 
 .app-main.no-footer {

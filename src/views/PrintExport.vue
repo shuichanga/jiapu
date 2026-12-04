@@ -1,438 +1,183 @@
 <template>
   <div class="print-page">
-    <header class="page-header">
-      <div class="header-left">
-        <button class="back-btn" @click="$router.push('/')">
-          ← 返回首页
-        </button>
-        <span class="header-title">输出设置</span>
-      </div>
-      <div class="header-right">
-        <span class="current-style">{{ currentStyleLabel }}</span>
-        <span class="page-info">共 {{ totalPages }} 页</span>
-      </div>
-    </header>
+    <main class="page-main" v-if="state.dbLoaded">
+      <!-- 引擎 iframe：导航/体例/纸型/封面/打印全用引擎自带 UI -->
+      <div class="engine-area">
+        <div v-if="engineError" class="engine-error">
+          <p>排版引擎加载失败</p>
+          <p class="engine-error-detail">{{ engineError }}</p>
+          <el-button size="small" @click="retryEngine">重试</el-button>
+        </div>
+        <div v-else class="engine-mount" ref="mountRef"></div>
 
-    <main class="page-main">
-      <aside class="settings-panel">
-        <section class="setting-section">
-          <h4>起始代数</h4>
-          <select v-model="startGeneration" class="form-select">
-            <option v-for="gen in generationOptions" :key="gen" :value="gen">
-              第{{ gen }}代
-            </option>
-          </select>
-        </section>
-
-        <section class="setting-section">
-          <h4>代数范围</h4>
-          <select v-model="generationRange" class="form-select">
-            <option value="all">全部</option>
-            <option value="1">1代</option>
-            <option value="2">2代</option>
-            <option value="3">3代</option>
-            <option value="5">5代</option>
-            <option value="10">10代</option>
-          </select>
-        </section>
-
-        <section class="setting-section">
-          <h4>排版模式</h4>
-          <div class="style-options">
-            <label 
-              v-for="style in styleOptions" 
-              :key="style.value"
-              :class="['style-option', { active: selectedStyle === style.value }]"
-            >
-              <input 
-                type="radio" 
-                :value="style.value" 
-                v-model="selectedStyle"
-                @change="handleStyleChange"
-              >
-              <div class="option-content">
-                <div class="option-icon">{{ style.icon }}</div>
-                <div class="option-text">
-                  <strong>{{ style.label }}</strong>
-                  <small>{{ style.desc }}</small>
-                </div>
-              </div>
-            </label>
+        <!-- 数据参数悬浮窗：宿主独有（适配层裁剪参数），可折叠 -->
+        <div v-if="paramsOpen" class="param-float">
+          <div class="param-head">
+            <span class="param-title">排版数据</span>
+            <button class="param-toggle" @click="paramsOpen = false" aria-label="收起参数">收起</button>
           </div>
-        </section>
-
-        <section class="setting-section">
-          <h4>纸张大小</h4>
-          <select v-model="paperSize" class="form-select">
-            <option value="A4">A4 (210mm × 297mm)</option>
-            <option value="A3">A3 (297mm × 420mm)</option>
-            <option value="LETTER">Letter (216mm × 279mm)</option>
-          </select>
-        </section>
-
-        <div class="action-buttons">
-          <button class="btn btn-primary" @click="handlePreview">
-            预览
-          </button>
-          <button class="btn btn-secondary" @click="handleExportPDF">
-            导出PDF
-          </button>
-          <button class="btn btn-secondary" @click="handleExportWord">
-            导出Word
-          </button>
-          <button class="btn btn-secondary" @click="handleExportImage">
-            导出图片
-          </button>
+          <label class="param-item">
+            <span class="param-label">起始代数</span>
+            <select v-model.number="startGeneration" class="param-select">
+              <option v-for="gen in generationOptions" :key="gen" :value="gen">第{{ gen }}代</option>
+            </select>
+          </label>
+          <label class="param-item">
+            <span class="param-label">代数范围</span>
+            <select v-model="rangeCount" class="param-select">
+              <option value="all">全部</option>
+              <option v-for="n in rangeOptions" :key="n" :value="n">{{ n }}代</option>
+            </select>
+          </label>
+          <label class="param-item param-switch">
+            <el-switch v-model="includeDaughters" />
+            <span class="param-label">女儿入谱</span>
+          </label>
+          <p class="param-meta" v-if="personCount">适配 {{ personCount }} 人</p>
         </div>
-      </aside>
-
-      <section class="preview-area">
-        <div ref="previewContainer" class="preview-container" :class="paperSize.toLowerCase()">
-          <component 
-            :is="currentLayoutComponent"
-            ref="layoutRef"
-            :tree-data="filteredTreeData"
-            :paper-size="paperSize"
-            :start-generation="startGeneration"
-            :generation-range="generationRange"
-          />
-        </div>
-        
-        <div class="preview-controls">
-          <button
-            class="control-btn"
-            @click="prevPage"
-            :disabled="currentPage <= 1"
-          >‹</button>
-          <span>{{ currentPage }} / {{ totalPages }}</span>
-          <button
-            class="control-btn"
-            @click="nextPage"
-            :disabled="currentPage >= totalPages"
-          >›</button>
-        </div>
-      </section>
+        <button v-else class="param-float-collapsed" @click="paramsOpen = true">排版数据</button>
+      </div>
     </main>
+
+    <el-empty v-else description="请先打开数据库" :image-size="200">
+      <el-button type="primary" @click="handleOpenDb">打开数据库</el-button>
+    </el-empty>
   </div>
 </template>
 
 <script setup>
-import { ref, computed, inject, markRaw } from 'vue'
+import { ref, computed, inject, watch, onUnmounted, nextTick } from 'vue'
 import { ElMessage } from 'element-plus'
 import { GenealogyDB } from '../utils/db'
-import SuStyleLayout from '../components/print/SuStyleLayout.vue'
-import OuStyleLayout from '../components/print/OuStyleLayout.vue'
-import ModernStyleLayout from '../components/print/ModernStyleLayout.vue'
+import { engineDataFromDb } from '../utils/engineAdapter'
 
-const { state } = inject('store')
+const { state, actions } = inject('store')
 
+/* ============ 数据参数（宿主独有：适配层裁剪参数） ============ */
 const startGeneration = ref(1)
-const generationRange = ref('all')
-const selectedStyle = ref('modern')
-const paperSize = ref('A4')
-const currentPage = ref(1)
-const totalPages = ref(1)
-const previewContainer = ref(null)
-const layoutRef = ref(null)
-
-const styleOptions = [
-  {
-    value: 'su',
-    label: '苏式图谱',
-    desc: '传统横排格式',
-    icon: '📜'
-  },
-  {
-    value: 'ou',
-    label: '欧式图谱',
-    desc: '宝塔竖排格式',
-    icon: '🏛️'
-  },
-  {
-    value: 'modern',
-    label: '现代版式',
-    desc: '卡片式展示',
-    icon: '📋'
-  }
-]
-
-const currentStyleLabel = computed(() => {
-  return styleOptions.find(s => s.value === selectedStyle.value)?.label || ''
-})
-
-const currentLayoutComponent = computed(() => {
-  const components = {
-    su: markRaw(SuStyleLayout),
-    ou: markRaw(OuStyleLayout),
-    modern: markRaw(ModernStyleLayout)
-  }
-  return components[selectedStyle.value]
-})
-
-const treeData = computed(() => {
-  if (!state.dbLoaded) return []
-  return GenealogyDB.getTreeData()
-})
+const rangeCount = ref('all')
+const includeDaughters = ref(true)
+const rangeOptions = [1, 2, 3, 5, 10]
+const personCount = ref(0)
+const paramsOpen = ref(true)
 
 const maxGeneration = computed(() => {
-  if (!treeData.value || treeData.value.length === 0) return 1
-  
-  const getMaxGen = (nodes) => {
-    let max = 0
-    nodes.forEach(node => {
-      max = Math.max(max, node.generation || 1)
-      if (node.children && node.children.length > 0) {
-        max = Math.max(max, getMaxGen(node.children))
-      }
-    })
-    return max
-  }
-  
-  return getMaxGen(treeData.value)
+  if (!state.dbLoaded) return 1
+  const rows = GenealogyDB.getAllPersons()
+  return rows.reduce((m, p) => Math.max(m, +p.generation || 1), 1)
 })
-
 const generationOptions = computed(() => {
-  const options = []
-  for (let i = 1; i <= maxGeneration.value; i++) {
-    options.push(i)
-  }
-  return options
+  const list = []
+  for (let i = 1; i <= maxGeneration.value; i++) list.push(i)
+  return list
 })
 
-const filteredTreeData = computed(() => {
-  if (!treeData.value || treeData.value.length === 0) return []
-  
-  const filterByGeneration = (nodes, startGen, range) => {
-    return nodes
-      .filter(node => (node.generation || 1) >= startGen)
-      .map(node => {
-        const newNode = { ...node }
-        const endGen = range === 'all' ? Infinity : startGen + parseInt(range) - 1
-        
-        if ((node.generation || 1) <= endGen && node.children) {
-          newNode.children = filterByGeneration(node.children, startGen, range)
-        } else {
-          newNode.children = []
-        }
-        
-        return newNode
-      })
-      .filter(node => (node.generation || 1) <= (generationRange.value === 'all' ? Infinity : startGeneration.value + parseInt(generationRange.value) - 1))
+/* ============ 引擎生命周期 ============ */
+const mountRef = ref(null)
+const engineError = ref('')
+
+let eng = null
+let resizeObserver = null
+let resizeTimer = null
+
+function loadEngineLoader() {
+  if (window.ZPGenealogy) return Promise.resolve(window.ZPGenealogy)
+  return new Promise((resolve, reject) => {
+    const s = document.createElement('script')
+    s.src = '/genealogy/genealogy-engine.js'
+    s.onload = () => resolve(window.ZPGenealogy)
+    s.onerror = () => reject(new Error('无法加载 /genealogy/genealogy-engine.js（请检查 ENGINE_LOCAL_DIR 引擎产物路径）'))
+    document.head.appendChild(s)
+  })
+}
+
+/* 引擎在 iframe 内监听 window.resize 触发 fit() 重适配；
+ * iframe 尺寸变化不会自动触发其内部 resize 事件，宿主显式通知 */
+function notifyEngineResize() {
+  const win = eng?.iframe?.contentWindow
+  if (win) {
+    try { win.dispatchEvent(new Event('resize')) } catch (e) { /* 引擎未就绪时忽略 */ }
   }
-  
-  return filterByGeneration(treeData.value, startGeneration.value, generationRange.value)
-})
-
-const handleStyleChange = () => {
-  currentPage.value = 1
+}
+const notifyResizeSoon = () => {
+  clearTimeout(resizeTimer)
+  resizeTimer = setTimeout(notifyEngineResize, 150)
 }
 
-const handlePreview = () => {
-  ElMessage.success('预览已更新')
+async function reloadData() {
+  if (!eng) return
+  const db = GenealogyDB.getDb()
+  if (!db) {
+    ElMessage.warning('数据库未加载')
+    return
+  }
+  const endGen = rangeCount.value === 'all' ? Infinity : startGeneration.value + (+rangeCount.value) - 1
+  const { people, order } = engineDataFromDb(db, {
+    includeDaughters: includeDaughters.value,
+    startGen: startGeneration.value,
+    endGen
+  })
+  await eng.setData({ people, order })
+  personCount.value = order.length
+  if (!order.length) ElMessage.info('当前代数范围内没有可排版的人员')
+  /* 重建书页后按当前 iframe 尺寸重新适配 */
+  requestAnimationFrame(() => requestAnimationFrame(notifyEngineResize))
 }
 
-const handleExportPDF = async () => {
+async function initEngine() {
+  if (eng || !GenealogyDB.isLoaded()) return
+  engineError.value = ''
   try {
-    ElMessage.info('正在生成PDF...')
-    
-    const html2canvas = (await import('html2canvas')).default
-    const { jsPDF } = await import('jspdf')
-    
-    const element = previewContainer.value
-    const canvas = await html2canvas(element, {
-      scale: 2,
-      useCORS: true,
-      logging: false
-    })
-    
-    const imgData = canvas.toDataURL('image/png')
-    
-    const pdf = new jsPDF({
-      orientation: paperSize.value === 'A3' ? 'landscape' : 'portrait',
-      unit: 'mm',
-      format: paperSize.value.toLowerCase()
-    })
-    
-    const pdfWidth = pdf.internal.pageSize.getWidth()
-    const pdfHeight = pdf.internal.pageSize.getHeight()
-    const imgWidth = canvas.width
-    const imgHeight = canvas.height
-    const ratio = Math.min(pdfWidth / imgWidth, pdfHeight / imgHeight)
-    const imgX = (pdfWidth - imgWidth * ratio) / 2
-    const imgY = (pdfHeight - imgHeight * ratio) / 2
-    
-    pdf.addImage(imgData, 'PNG', imgX, imgY, imgWidth * ratio, imgHeight * ratio)
-    pdf.save(`族谱_${currentStyleLabel.value}_${Date.now()}.pdf`)
-    
-    ElMessage.success('PDF导出成功')
-  } catch (error) {
-    console.error('PDF导出失败:', error)
-    ElMessage.error('PDF导出失败: ' + error.message)
+    const ZP = await loadEngineLoader()
+    await nextTick()
+    if (!mountRef.value) return
+    const inner = document.createElement('div')
+    inner.className = 'engine-mount-inner'
+    mountRef.value.appendChild(inner)
+    eng = ZP.create({ mount: inner, src: '/genealogy/index.html', width: '100%', height: '100%' })
+    await eng.ready
+    /* 谱名/卷号/堂号等族谱信息由用户在引擎自带设置面板填写（引擎自行持久化），宿主不推送 */
+    await reloadData()
+    /* 加载完成、布局稳定后再适配一次，并监听宿主侧尺寸变化 */
+    requestAnimationFrame(() => requestAnimationFrame(notifyEngineResize))
+    resizeObserver = new ResizeObserver(notifyResizeSoon)
+    resizeObserver.observe(mountRef.value)
+  } catch (e) {
+    engineError.value = e?.message || String(e)
+    teardown()
   }
 }
 
-const handleExportWord = async () => {
-  try {
-    ElMessage.info('正在生成Word文档...')
-    
-    const { Document, Packer, Paragraph, TextRun, HeadingLevel, AlignmentType } = await import('docx')
-    const { saveAs } = await import('file-saver')
-    
-    const generateContent = (nodes, level = 0) => {
-      const paragraphs = []
-      
-      nodes.forEach((node, index) => {
-        const headingLevel = level === 0 ? HeadingLevel.HEADING_1 :
-                            level === 1 ? HeadingLevel.HEADING_2 :
-                            level === 2 ? HeadingLevel.HEADING_3 : HeadingLevel.HEADING_4
-        
-        paragraphs.push(
-          new Paragraph({
-            children: [
-              new TextRun({
-                text: `${node.name}${node.gender === 'M' ? '(男)' : '(女)'}`,
-                bold: true,
-                size: 28 - level * 2
-              }),
-              new TextRun({
-                text: `  第${node.generation || '?'}代`,
-                size: 24 - level * 2
-              })
-            ],
-            heading: headingLevel,
-            spacing: { after: 200 }
-          })
-        )
-        
-        if (node.birth_date || node.death_date) {
-          paragraphs.push(
-            new Paragraph({
-              children: [
-                new TextRun({
-                  text: `生卒：${node.birth_date || '?'} - ${node.death_date || '?'}`,
-                  size: 22
-                })
-              ],
-              spacing: { after: 100 }
-            })
-          )
-        }
-        
-        if (node.bio) {
-          paragraphs.push(
-            new Paragraph({
-              children: [
-                new TextRun({
-                  text: `简介：${node.bio}`,
-                  size: 22
-                })
-              ],
-              spacing: { after: 200 }
-            })
-          )
-        }
-        
-        if (node.spouses && node.spouses.length > 0) {
-          node.spouses.forEach(spouse => {
-            paragraphs.push(
-              new Paragraph({
-                children: [
-                  new TextRun({
-                    text: `配偶：${spouse.name}`,
-                    italics: true,
-                    size: 22
-                  })
-                ],
-                spacing: { after: 100 }
-              })
-            )
-          })
-        }
-        
-        if (node.children && node.children.length > 0) {
-          paragraphs.push(...generateContent(node.children, level + 1))
-        }
-      })
-      
-      return paragraphs
-    }
-    
-    const doc = new Document({
-      sections: [{
-        properties: {},
-        children: [
-          new Paragraph({
-            children: [
-              new TextRun({
-                text: `${currentStyleLabel.value} - 家族族谱`,
-                bold: true,
-                size: 36
-              })
-            ],
-            alignment: AlignmentType.CENTER,
-            spacing: { after: 400 }
-          }),
-          new Paragraph({
-            children: [
-              new TextRun({
-                text: `起始代数：第${startGeneration.value}代 | 代数范围：${generationRange.value === 'all' ? '全部' : generationRange.value + '代'}`,
-                size: 24
-              })
-            ],
-            alignment: AlignmentType.CENTER,
-            spacing: { after: 400 }
-          }),
-          ...generateContent(filteredTreeData.value)
-        ]
-      }]
-    })
-    
-    const blob = await Packer.toBlob(doc)
-    saveAs(blob, `族谱_${currentStyleLabel.value}_${Date.now()}.docx`)
-    
-    ElMessage.success('Word文档导出成功')
-  } catch (error) {
-    console.error('Word导出失败:', error)
-    ElMessage.error('Word导出失败: ' + error.message)
+function teardown() {
+  clearTimeout(resizeTimer)
+  if (resizeObserver) { resizeObserver.disconnect(); resizeObserver = null }
+  if (eng) { eng.destroy(); eng = null }
+  if (mountRef.value) mountRef.value.innerHTML = ''
+  personCount.value = 0
+}
+
+function retryEngine() {
+  teardown()
+  initEngine()
+}
+
+/* ============ 交互 ============ */
+const handleOpenDb = async () => {
+  const success = await GenealogyDB.openFile()
+  if (success) {
+    actions.setDbLoaded(true)
+    ElMessage.success('数据库加载成功')
   }
 }
 
-const handleExportImage = async () => {
-  try {
-    ElMessage.info('正在生成图片...')
-    
-    const html2canvas = (await import('html2canvas')).default
-    
-    const element = previewContainer.value
-    const canvas = await html2canvas(element, {
-      scale: 2,
-      useCORS: true,
-      logging: false
-    })
-    
-    const link = document.createElement('a')
-    link.download = `族谱_${currentStyleLabel.value}_${Date.now()}.png`
-    link.href = canvas.toDataURL('image/png')
-    link.click()
-    
-    ElMessage.success('图片导出成功')
-  } catch (error) {
-    console.error('图片导出失败:', error)
-    ElMessage.error('图片导出失败: ' + error.message)
-  }
-}
+/* 数据参数变化 → 重新适配并推送引擎 */
+watch([startGeneration, rangeCount, includeDaughters], () => { if (eng) reloadData() })
+watch(() => state.dbLoaded, v => {
+  if (v) nextTick(initEngine)
+  else teardown()
+}, { immediate: true })
 
-const prevPage = () => {
-  if (currentPage.value > 1) {
-    currentPage.value--
-  }
-}
-
-const nextPage = () => {
-  if (currentPage.value < totalPages.value) {
-    currentPage.value++
-  }
-}
+onUnmounted(teardown)
 </script>
 
 <style scoped>
@@ -440,266 +185,155 @@ const nextPage = () => {
   height: calc(100vh - 60px);
   display: flex;
   flex-direction: column;
-  background: #f8f9fa;
-  
-}
-
-.page-header {
-  background: white;
-  padding: var(--space-3) var(--space-6);
-  border-bottom: 1px solid #e5e7eb;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
-}
-
-.header-left {
-  display: flex;
-  align-items: center;
-  gap: var(--space-4);
-}
-
-.back-btn {
-  background: none;
-  border: none;
-  color: #8b4513;
-  font-size: 14px;
-  cursor: pointer;
-  text-decoration: none;
-  font-weight: 500;
-}
-
-.back-btn:hover {
-  color: #654321;
-}
-
-.header-title {
-  font-size: var(--text-lg);
-  font-weight: 600;
-  color: #111827;
-}
-
-.header-right {
-  display: flex;
-  gap: var(--space-6);
-  color: #6b7280;
-  font-size: 14px;
-}
-
-.current-style {
-  color: #8b4513;
-  font-weight: 500;
+  background: var(--color-neutral-50);
 }
 
 .page-main {
   flex: 1;
   display: flex;
+  flex-direction: column;
   overflow: hidden;
 }
 
-.settings-panel {
-  width: 280px;
+/* 引擎占满剩余空间 */
+.engine-area {
+  flex: 1;
+  min-height: 0;
+  position: relative;
   background: white;
-  border-right: 1px solid #e5e7eb;
-  padding: var(--space-4);
-  overflow-y: auto;
-  box-shadow: 1px 0 3px rgba(0, 0, 0, 0.05);
 }
 
-.setting-section {
-  margin-bottom: var(--space-5);
-}
-
-.setting-section h4 {
-  font-size: 14px;
-  font-weight: 600;
-  color: #111827;
-  margin-bottom: var(--space-2);
-}
-
-.form-select {
+.engine-mount {
   width: 100%;
-  padding: var(--space-2);
-  border: 1px solid #d1d5db;
-  border-radius: 6px;
-  font-size: 14px;
-  background: white;
-  cursor: pointer;
+  height: 100%;
 }
 
-.form-select:focus {
-  outline: none;
-  border-color: #8b4513;
+/* 动态创建的挂载层不带 scoped 属性，需用 :deep 命中 */
+.engine-mount :deep(.engine-mount-inner) {
+  width: 100%;
+  height: 100%;
 }
 
-.style-options {
+/* 数据参数悬浮窗（左上角，避开引擎工具栏） */
+.param-float {
+  position: absolute;
+  top: 56px;
+  left: var(--space-4);
+  z-index: 10;
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
-}
-
-.style-option {
-  border: 1px solid #d1d5db;
-  border-radius: 6px;
-  padding: var(--space-3);
-  cursor: pointer;
-  transition: all 0.2s;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
   background: white;
+  border: 1px solid var(--color-neutral-200);
+  border-radius: 8px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
 }
 
-.style-option:hover {
-  border-color: #8b4513;
-  background: #fef9f3;
+.param-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
 }
 
-.style-option.active {
-  border-color: #8b4513;
-  background: #fdf5e6;
-  box-shadow: 0 0 0 2px rgba(139, 69, 19, 0.1);
+.param-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-neutral-900);
 }
 
-.style-option input[type="radio"] {
-  display: none;
+.param-toggle {
+  background: none;
+  border: none;
+  font-size: 12px;
+  color: var(--color-neutral-500);
+  cursor: pointer;
+  padding: 2px 4px;
+  border-radius: 4px;
 }
 
-.option-content {
+.param-toggle:hover {
+  color: var(--color-primary);
+  background: var(--el-color-primary-light-9);
+}
+
+.param-float-collapsed {
+  position: absolute;
+  top: 56px;
+  left: var(--space-4);
+  z-index: 10;
+  padding: var(--space-2) var(--space-3);
+  background: white;
+  border: 1px solid var(--color-neutral-200);
+  border-radius: 8px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+  font-size: 13px;
+  color: var(--color-neutral-500);
+  cursor: pointer;
+}
+
+.param-float-collapsed:hover {
+  color: var(--color-primary);
+  border-color: var(--color-primary);
+}
+
+.param-item {
   display: flex;
   align-items: center;
   gap: var(--space-3);
 }
 
-.option-icon {
-  font-size: 24px;
-  width: 40px;
-  height: 40px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: #f3f4f6;
+.param-label {
+  font-size: 13px;
+  color: var(--color-neutral-500);
+  white-space: nowrap;
+}
+
+.param-select {
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--color-neutral-300);
   border-radius: 6px;
+  font-size: 13px;
+  background: white;
+  cursor: pointer;
+  transition: border-color 0.2s;
 }
 
-.option-text {
-  display: flex;
-  flex-direction: column;
+.param-select:focus {
+  outline: none;
+  border-color: var(--color-primary);
 }
 
-.option-text strong {
-  font-size: 14px;
-  color: #111827;
-  font-weight: 600;
+.param-switch {
+  cursor: pointer;
 }
 
-.option-text small {
+.param-meta {
+  margin: 0;
   font-size: 12px;
-  color: #6b7280;
+  color: var(--color-neutral-400);
 }
 
-.action-buttons {
+/* 引擎加载失败 */
+.engine-error {
+  position: absolute;
+  inset: 0;
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
-  margin-top: var(--space-6);
-}
-
-.btn {
-  padding: var(--space-3) var(--space-4);
-  border: none;
-  border-radius: 6px;
-  font-size: 14px;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  background: white;
+  color: var(--color-error);
   font-weight: 600;
-  cursor: pointer;
-  transition: all 0.2s;
+}
+
+.engine-error-detail {
+  font-weight: 400;
+  font-size: 13px;
+  color: var(--color-neutral-500);
+  max-width: 520px;
   text-align: center;
-}
-
-.btn-primary {
-  background: #8b4513;
-  color: white;
-}
-
-.btn-primary:hover {
-  background: #654321;
-}
-
-.btn-secondary {
-  background: white;
-  color: #8b4513;
-  border: 1px solid #8b4513;
-}
-
-.btn-secondary:hover {
-  background: #fdf5e6;
-}
-
-.preview-area {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  padding: var(--space-6);
-  overflow: auto;
-  background: #e5e7eb;
-}
-
-.preview-container {
-  background: white;
-  margin: 0 auto;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
-  border-radius: 4px;
-  overflow: hidden;
-  min-height: 600px;
-}
-
-.preview-container.a4 {
-  width: 210mm;
-  min-height: 297mm;
-}
-
-.preview-container.a3 {
-  width: 297mm;
-  min-height: 420mm;
-}
-
-.preview-container.letter {
-  width: 216mm;
-  min-height: 279mm;
-}
-
-.preview-controls {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  gap: var(--space-4);
-  margin-top: var(--space-4);
-  padding: var(--space-3);
-  background: white;
-  border-radius: 6px;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
-}
-
-.control-btn {
-  width: 32px;
-  height: 32px;
-  border: 1px solid #d1d5db;
-  background: white;
-  border-radius: 6px;
-  cursor: pointer;
-  font-size: 18px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: #6b7280;
-}
-
-.control-btn:hover:not(:disabled) {
-  background: #f9fafb;
-  border-color: #8b4513;
-  color: #8b4513;
-}
-
-.control-btn:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
 }
 </style>

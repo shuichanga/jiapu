@@ -7,7 +7,7 @@
           <el-icon><FolderOpened /></el-icon>
           打开数据库
         </el-button>
-        <el-button size="small" @click="$emit('save-db')">
+        <el-button size="small" @click="$emit('save-db')" :disabled="readonly">
           <el-icon><Download /></el-icon>
           保存
         </el-button>
@@ -15,9 +15,10 @@
           <el-icon><Download /></el-icon>
           另存为
         </el-button>
-        <el-button type="success" size="small" @click="$emit('add-first-person')" :disabled="hasFirstPerson">
+        <!-- 只读模式下按钮语义 = 新建本地族谱（在线库不受影响），不受 hasFirstPerson 限制 -->
+        <el-button type="success" size="small" @click="$emit('add-first-person')" :disabled="hasFirstPerson && !readonly">
           <el-icon><Plus /></el-icon>
-          添加始祖
+          {{ readonly ? '新建本地族谱' : '添加始祖' }}
         </el-button>
         <el-button type="info" size="small" @click="$emit('gan-zhi-conversion')">
           <el-icon><Calendar /></el-icon>
@@ -36,6 +37,7 @@
           :node="root"
           :level="0"
           :selected-person-id="selectedPersonId"
+          :readonly="readonly"
           @select="handleSelect"
           @add-spouse="handleAddSpouse"
           @add-child="handleAddChild"
@@ -61,6 +63,10 @@ const props = defineProps({
     default: () => []
   },
   hasFirstPerson: {
+    type: Boolean,
+    default: false
+  },
+  readonly: {
     type: Boolean,
     default: false
   }

@@ -1,0 +1,384 @@
+/* ================================================================
+ * 排版引擎适配层：jiapu 三表 → 引擎 { people, order }
+ * 契约对齐 ZPPaiBan（embed/bridge.js setData + validate.js 校验规则）：
+ *   - zi 由 fu（father_id）单一真相源反推，长幼序取 parent_child.sort_order（回退出生日期/排行/姓名）
+ *   - label：男丁「父名+长/次子」（优先 persons.排行，回退长幼序）、女儿「女一/女二」、
+ *     无父男丁「始祖」、配偶「配/继配」（按 marriage_order）
+ *   - 出继/兼祧：fu=嗣父（father_id），bf=本生父（bf_id），jt=兼祧对象（jt_id），自动生成注记
+ *   - ORDER：DFS 根序（根按世代升序）+ 配偶随夫
+ *   - 参数：includeDaughters 女儿开关；genRange/startGen·endGen 世代范围
+ * ================================================================ */
+
+const CN = ["零", "一", "二", "三", "四", "五", "六", "七", "八", "九", "十"]
+
+/* 中文数字 1~99（label 用，超出退阿拉伯数字） */
+function cnNum(n) {
+  n = Math.floor(+n || 0)
+  if (n <= 0 || n > 99) return String(n)
+  if (n <= 10) return CN[n]
+  const t = Math.floor(n / 10), r = n % 10
+  return (t > 1 ? CN[t] : "") + "十" + (r ? CN[r] : "")
+}
+
+/* 长幼序 → 长/次/三…（0 基，同引擎 import.js impOrd） */
+function ordCN(i) {
+  return i === 0 ? "长" : i === 1 ? "次" : cnNum(i + 1)
+}
+
+/* 排行文本 → 1 基数字；支持「长子/次子/长女」「1/3」「一/三/十一/二十三」 */
+function parseRank(text) {
+  if (text == null) return null
+  const t = String(text).trim()
+  if (!t) return null
+  const digit = t.match(/(\d+)/)
+  if (digit) return +digit[1] > 0 ? +digit[1] : null
+  const s = t.replace(/[子女]$/, "").trim()
+  if (s === "长" || s === "大") return 1
+  if (s === "次" || s === "小") return 2
+  if (s === "十") return 10
+  let m = s.match(/^十([一二三四五六七八九])$/)
+  if (m) return 10 + CN.indexOf(m[1])
+  m = s.match(/^([一二三四五六七八九])十([一二三四五六七八九])?$/)
+  if (m) return CN.indexOf(m[1]) * 10 + (m[2] ? CN.indexOf(m[2]) : 0)
+  m = s.match(/^([一二三四五六七八九])$/)
+  if (m) return CN.indexOf(m[1])
+  return null
+}
+
+/* 配偶判定（同引擎 data.js isSpouse） */
+function isSpouseLabel(label) {
+  return typeof label === "string" &&
+    (label === "配" || label.endsWith("配") || ["侧室", "副室", "妾"].includes(label))
+}
+
+/* ============ 主流程（纯函数，便于测试） ============ */
+
+export function buildEngineData({ persons = [], marriages = [], parentChild = [] }, options = {}) {
+  const {
+    includeDaughters = true,
+    genRange = null,
+    startGen = null,
+    endGen = null
+  } = options
+
+  const byId = new Map(persons.map(p => [p.id, p]))
+
+  /* 兜底链路：老数据 father_id/mother_id 常缺失（写入路径只维护了 parent_child），
+   * 此时从 parent_child 推导父/母：
+   *   - 父：relation_type='father'，或无明确标记时父方性别为 M 的记录
+   *   - 母：relation_type='mother'，或父方性别为 F 的记录
+   *   - 同一子挂了两个男性父（出继双轨）：有 bf_id 时取非本生父者为嗣父 */
+  const pcByChild = new Map()
+  parentChild.forEach(pc => {
+    if (!pc.child_id || !pc.parent_id) return
+    if (!pcByChild.has(pc.child_id)) pcByChild.set(pc.child_id, [])
+    pcByChild.get(pc.child_id).push(pc)
+  })
+  const derivedFu = p => {
+    const rows = pcByChild.get(p.id) || []
+    const fathers = rows.filter(r => {
+      const parent = byId.get(r.parent_id)
+      if (!parent) return false
+      if (r.relation_type === 'mother') return false
+      return r.relation_type === 'father' || parent.gender === 'M'
+    })
+    if (!fathers.length) return null
+    if (fathers.length > 1 && p.bf_id) {
+      const adoptive = fathers.find(r => r.parent_id !== p.bf_id)
+      if (adoptive) return adoptive.parent_id
+    }
+    return fathers[0].parent_id
+  }
+  const derivedMu = p => {
+    const rows = pcByChild.get(p.id) || []
+    const m = rows.find(r => {
+      const parent = byId.get(r.parent_id)
+      if (!parent) return false
+      if (r.relation_type === 'father') return false
+      return r.relation_type === 'mother' || parent.gender === 'F'
+    })
+    return m ? m.parent_id : null
+  }
+  /* 解析后的父/母：persons 字段优先（悬空回退），缺失走 parent_child 兜底 */
+  const fuIdOf = p => (p.father_id && byId.has(p.father_id)) ? p.father_id : derivedFu(p)
+  const muIdOf = p => (p.mother_id && byId.has(p.mother_id)) ? p.mother_id : derivedMu(p)
+
+  /* 婚姻：husband→wives（按 marriage_order），wife→husband */
+  const wivesOf = new Map()
+  const husbandOf = new Map()
+  ;[...marriages]
+    .sort((a, b) => (+a.marriage_order || 1) - (+b.marriage_order || 1))
+    .forEach(m => {
+      if (!m.husband_id || !m.wife_id) return
+      if (!wivesOf.has(m.husband_id)) wivesOf.set(m.husband_id, [])
+      const list = wivesOf.get(m.husband_id)
+      if (!list.includes(m.wife_id)) list.push(m.wife_id)
+      if (!husbandOf.has(m.wife_id)) husbandOf.set(m.wife_id, m.husband_id)
+    })
+
+  /* 子女长幼序：parent_child.sort_order（同父内），回退出生日期/排行/姓名 */
+  const sortKeyOf = new Map()
+  parentChild.forEach(pc => {
+    const k = pc.parent_id + ">" + pc.child_id
+    const v = pc.sort_order == null ? Number.MAX_SAFE_INTEGER : +pc.sort_order
+    if (!sortKeyOf.has(k) || v < sortKeyOf.get(k)) sortKeyOf.set(k, v)
+  })
+  const rankText = p => parseRank(p.排行)
+  const childSortOf = fatherId => (a, b) => {
+    const ka = sortKeyOf.get(fatherId + ">" + a.id) ?? Number.MAX_SAFE_INTEGER
+    const kb = sortKeyOf.get(fatherId + ">" + b.id) ?? Number.MAX_SAFE_INTEGER
+    if (ka !== kb) return ka - kb
+    const ba = String(a.birth_date || ""), bb = String(b.birth_date || "")
+    if (ba !== bb) return ba < bb ? -1 : ba > bb ? 1 : 0
+    const ra = rankText(a), rb = rankText(b)
+    if (ra != null && rb != null && ra !== rb) return ra - rb
+    return String(a.name).localeCompare(String(b.name), "zh-Hans-CN")
+  }
+
+  /* 全量 zi（fu 单一真相源；出继者挂在嗣父名下；fu 允许 parent_child 兜底推导） */
+  const fullZi = new Map()
+  persons.forEach(p => {
+    const dadId = fuIdOf(p)
+    if (!dadId || !byId.has(dadId)) return
+    if (!fullZi.has(dadId)) fullZi.set(dadId, [])
+    fullZi.get(dadId).push(p)
+  })
+  fullZi.forEach((list, fatherId) => list.sort(childSortOf(fatherId)))
+
+  /* 世代：直接映射，缺省回退按父链推 */
+  const genMemo = new Map()
+  const genOf = p => {
+    if (genMemo.has(p.id)) return genMemo.get(p.id)
+    genMemo.set(p.id, 1)   // 环防
+    const g = +p.generation
+    let result = 1
+    if (Number.isFinite(g) && g > 0) result = g
+    else {
+      const dadId = fuIdOf(p)
+      const dad = dadId ? byId.get(dadId) : null
+      result = dad ? genOf(dad) + 1 : 1
+    }
+    genMemo.set(p.id, result)
+    return result
+  }
+
+  /* 在父名下的排行（1 基）：优先 排行 字段，回退长幼序 */
+  const rankInFather = (p, daughtersOnly = false) => {
+    const r = rankText(p)
+    if (r) return r
+    const dadId = fuIdOf(p)
+    const sibs = dadId && byId.has(dadId) ? (fullZi.get(dadId) || []) : []
+    const pool = daughtersOnly ? sibs.filter(x => x.gender === 'F') : sibs
+    const idx = pool.findIndex(x => x.id === p.id)
+    return idx >= 0 ? idx + 1 : null
+  }
+
+  /* label 推导（在全量数据上计算，保证过滤后名分稳定） */
+  const labelOf = p => {
+    const dad = fuIdOf(p) ? byId.get(fuIdOf(p)) : null
+    if (dad) {
+      if (p.gender === 'F') {
+        const r = rankInFather(p, true)
+        return "女" + cnNum(r || 1)
+      }
+      const r = rankInFather(p)
+      return dad.name + ordCN((r || 1) - 1) + "子"
+    }
+    if (husbandOf.has(p.id)) {
+      const hus = husbandOf.get(p.id)
+      const list = wivesOf.get(hus) || []
+      return list.indexOf(p.id) > 0 ? "继配" : "配"
+    }
+    return "始祖"
+  }
+
+  /* 行传注记：出继（过继给嗣父）/兼祧 自动生成 + 既有称谓字段 */
+  const noteOf = p => {
+    const parts = []
+    if (p.bf_id) {
+      const fu = fuIdOf(p) ? byId.get(fuIdOf(p)) : null
+      parts.push(`出继${fu ? fu.name : ""}为嗣`)
+    }
+    if (p.jt_id) {
+      const t = byId.get(p.jt_id)
+      parts.push(`兼祧${t ? t.name : ""}祀`)
+    }
+    if (p.parent_relationship) parts.push(p.parent_relationship)
+    if (p.family_relationship) parts.push(p.family_relationship)
+    return parts.join("，")
+  }
+
+  /* 全量人物（引擎字段） */
+  const raw = new Map()
+  persons.forEach(p => {
+    raw.set(p.id, {
+      name: String(p.name || ""),
+      label: labelOf(p),
+      gen: genOf(p),
+      z: String(p.zi || ""),               // persons.zi = 字
+      born: String(p.birth_date || ""),
+      died: String(p.death_date || ""),
+      burial: String(p.burial_place || ""),
+      note: noteOf(p),
+      fu: fuIdOf(p),
+      mu: muIdOf(p),
+      bf: p.bf_id || null,
+      jt: p.jt_id || null,
+      pei: (wivesOf.get(p.id) || []).slice(),
+      gender: p.gender
+    })
+  })
+
+  /* 保留集：女儿开关（有父之女不入谱，纯配偶不受开关影响） + 世代范围 */
+  const kept = new Set(persons.map(p => p.id))
+  if (!includeDaughters) {
+    persons.forEach(p => {
+      if (p.gender === 'F' && p.father_id && byId.has(p.father_id)) kept.delete(p.id)
+    })
+  }
+  let range = null
+  if (Array.isArray(genRange) && genRange.length === 2) range = genRange
+  else if (startGen != null) range = [startGen, endGen != null ? endGen : Infinity]
+  if (range) {
+    const [g1, g2] = range
+    persons.forEach(p => {
+      const g = raw.get(p.id).gen
+      if (g < g1 || g > g2) kept.delete(p.id)
+    })
+  }
+
+  /* 组装输出：引用清洗（指向被裁剪者置空）、zi 重建 */
+  const people = {}
+  const keepRef = ref => (ref && kept.has(ref)) ? ref : null
+  kept.forEach(id => {
+    const s = raw.get(id)
+    people[id] = {
+      name: s.name,
+      label: s.label,
+      gen: s.gen,
+      z: s.z,
+      born: s.born,
+      died: s.died,
+      burial: s.burial,
+      note: s.note,
+      fu: keepRef(s.fu),
+      mu: keepRef(s.mu),
+      bf: keepRef(s.bf),
+      jt: keepRef(s.jt),
+      pei: s.pei.filter(keepRef),
+      zi: [],
+      bioText: String(byId.get(id).bio || "")
+    }
+  })
+  kept.forEach(id => {
+    const list = (fullZi.get(id) || []).filter(c => kept.has(c.id))
+    people[id].zi = list.map(c => c.id)
+  })
+
+  /* ORDER：世次分层（同引擎 data.js 手写样例「世次为序，配偶随夫」）。
+   * 家支内先序 = 男性 DFS 先序；每层内：男性按先序、各自配偶紧随；
+   * 女儿插在本世父亲全部儿子之后（排行定先后），跨分支不产生世代回退。 */
+  const malePre = []
+  const preSeen = new Set()
+  const preVisit = id => {
+    if (preSeen.has(id) || !people[id]) return
+    preSeen.add(id)
+    malePre.push(id)
+    people[id].zi.forEach(c => {
+      if (people[c] && byId.get(c)?.gender === 'M') preVisit(c)
+    })
+  }
+  const maleRoots = Object.keys(people)
+    .filter(id => !people[id].fu && byId.get(id)?.gender === 'M')
+    .sort((a, b) =>
+      people[a].gen - people[b].gen ||
+      String(people[a].name).localeCompare(String(people[b].name), "zh-Hans-CN"))
+  maleRoots.forEach(preVisit)
+  const preIndexOf = new Map(malePre.map((id, i) => [id, i]))
+
+  /* 女儿排名：排行字段优先，回退同父女儿长幼序 */
+  const daughterRank = id => {
+    const p = byId.get(id)
+    const r = p ? parseRank(p.排行) : null
+    if (r) return r
+    const dad = people[id].fu
+    const sibs = dad ? (fullZi.get(dad) || []).filter(c => kept.has(c.id) && c.gender === 'F') : []
+    const idx = sibs.findIndex(c => c.id === id)
+    return idx >= 0 ? idx + 1 : 1
+  }
+
+  const order = []
+  const emitted = new Set()
+  const emit = id => {
+    if (emitted.has(id) || !people[id]) return
+    emitted.add(id)
+    order.push(id)
+  }
+  const emitWithWives = id => {
+    emit(id)
+    people[id].pei.forEach(emit)
+  }
+
+  const gens = [...new Set(Object.keys(people).map(id => people[id].gen))].sort((a, b) => a - b)
+  gens.forEach(g => {
+    /* 本世男性（家支先序） */
+    const items = malePre
+      .filter(id => people[id].gen === g)
+      .map(id => ({ id, key: preIndexOf.get(id) }))
+    /* 本世女儿：紧跟父亲全部儿子之后（key = 父先序 + 父本世儿子最大先序偏移 + 排名微差） */
+    Object.keys(people).forEach(id => {
+      const p = people[id]
+      if (p.gen !== g || isSpouseLabel(p.label)) return
+      if (byId.get(id)?.gender !== 'F') return
+      const dad = p.fu
+      if (!dad || !people[dad]) return
+      const sonPre = (fullZi.get(dad) || [])
+        .filter(c => kept.has(c.id) && c.gender === 'M' && people[c.id] && people[c.id].gen === g)
+        .map(c => preIndexOf.get(c.id))
+        .filter(v => v != null)
+      const base = sonPre.length ? Math.max(...sonPre) : (preIndexOf.get(dad) ?? -1)
+      items.push({ id, key: base + 0.1 + (daughterRank(id) - 1) * 0.001 })
+    })
+    /* 无父非配偶女性（罕见）置于层首 */
+    Object.keys(people).forEach(id => {
+      const p = people[id]
+      if (p.gen === g && !p.fu && !isSpouseLabel(p.label) && byId.get(id)?.gender !== 'M') {
+        items.push({ id, key: -Infinity })
+      }
+    })
+    items.sort((a, b) => a.key - b.key)
+    items.forEach(it => emitWithWives(it.id))
+  })
+  /* 兜底：剩余（如配偶无锚点）追加，validateData 要求全员在序 */
+  Object.keys(people).forEach(id => emit(id))
+
+  return {
+    people,
+    order,
+    info: {
+      total: persons.length,
+      kept: kept.size,
+      men: order.filter(id => !isSpouseLabel(people[id].label) && (byId.get(id)?.gender === 'M')).length,
+      daughtersIncluded: !!includeDaughters,
+      genRange: range ? [range[0], range[1] === Infinity ? null : range[1]] : null
+    }
+  }
+}
+
+/* 从 sql.js 数据库实例读取三表并构建（GenealogyDB.getDb() 的返回值可直接传入） */
+export function engineDataFromDb(db, options = {}) {
+  const dump = sql => {
+    const stmt = db.prepare(sql)
+    const rows = []
+    while (stmt.step()) rows.push(stmt.getAsObject())
+    stmt.free()
+    return rows
+  }
+  return buildEngineData({
+    persons: dump("SELECT * FROM persons"),
+    marriages: dump("SELECT * FROM marriages"),
+    parentChild: dump("SELECT * FROM parent_child")
+  }, options)
+}
+
+export default { buildEngineData, engineDataFromDb }

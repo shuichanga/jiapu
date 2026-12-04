@@ -1,10 +1,16 @@
 <template>
   <div class="management-page">
+    <div class="source-row" v-if="state.dbLoaded">
+      <el-tag :type="state.readOnly ? 'info' : 'success'" size="small" effect="plain">
+        {{ state.readOnly ? '数据源：在线库（只读）' : '数据源：本地库' }}
+      </el-tag>
+    </div>
     <el-row :gutter="20" class="main-content" v-if="state.dbLoaded">
       <el-col :span="16">
         <GenealogyTree
           ref="treeRef"
           :has-first-person="hasFirstPerson"
+          :readonly="state.readOnly"
           @select="handleSelectPerson"
           @add-spouse="handleAddSpouse"
           @add-child="handleAddChild"
@@ -209,7 +215,16 @@ const handleAddPersonConfirm = async () => {
         occupation: addPersonForm.occupation || null,
         bio: addPersonForm.bio || null
       }
-      
+
+      // 添加子女时同步写 persons.father_id/mother_id（与 parent_child 双轨保持一致）
+      if (addPersonType.value === 'child' && addPersonRelation.value) {
+        if (addPersonRelation.value.gender === 'M') {
+          newPerson.father_id = addPersonRelation.value.id
+        } else {
+          newPerson.mother_id = addPersonRelation.value.id
+        }
+      }
+
       const newId = GenealogyDB.addPerson(newPerson)
       
       // 根据类型创建关系
@@ -249,8 +264,9 @@ const handleOpenDb = async () => {
   const success = await GenealogyDB.openFile()
   if (success) {
     actions.setDbLoaded(true)
+    actions.setDbSource(GenealogyDB.getDbSource())
     ElMessage.success('数据库加载成功')
-    
+
     if (treeRef.value) {
       treeRef.value.loadTreeData()
     }
@@ -259,6 +275,10 @@ const handleOpenDb = async () => {
 
 // 保存数据库
 const handleSaveDb = async () => {
+  if (state.readOnly) {
+    ElMessage.warning('当前展示的是在线库（只读）。请新建本地族谱或打开本地 .db 文件后再保存。')
+    return
+  }
   await GenealogyDB.saveFile()
 }
 
@@ -270,6 +290,7 @@ const handleSaveAsDb = async () => {
   const success = await GenealogyDB.saveAsFile()
   if (success) {
     actions.setDbLoaded(true)
+    actions.setDbSource(GenealogyDB.getDbSource())
     ElMessage.success('数据库创建成功')
   }
 }
@@ -279,18 +300,42 @@ const handleSelectPerson = (person) => {
   actions.setSelectedPerson(person)
 }
 
-// 添加始祖
-const handleAddFirstPerson = () => {
+// 添加始祖：在在线库只读模式下 = 新建本地数据库（在线库不受影响），随后可正常录入
+const handleAddFirstPerson = async () => {
+  if (state.readOnly) {
+    try {
+      await ElMessageBox.confirm(
+        '将新建一个本地数据库开始录入，当前在线库不受影响（之后可通过「另存为」保存到本地文件）。继续？',
+        '新建本地数据库',
+        { type: 'info', confirmButtonText: '新建并录入', cancelButtonText: '取消' }
+      )
+    } catch (e) {
+      return
+    }
+    await GenealogyDB.init()
+    actions.setDbSource(GenealogyDB.getDbSource())
+    if (treeRef.value) {
+      treeRef.value.loadTreeData()
+    }
+  }
   openAddPersonDialog('first')
 }
 
 // 添加配偶
 const handleAddSpouse = (person) => {
+  if (state.readOnly) {
+    ElMessage.warning('当前展示的是在线库（只读）。请新建本地族谱或打开本地 .db 文件后再编辑。')
+    return
+  }
   openAddPersonDialog('spouse', person)
 }
 
 // 添加子女
 const handleAddChild = (person) => {
+  if (state.readOnly) {
+    ElMessage.warning('当前展示的是在线库（只读）。请新建本地族谱或打开本地 .db 文件后再编辑。')
+    return
+  }
   openAddPersonDialog('child', person)
 }
 
@@ -327,6 +372,10 @@ const handleViewPerson = (personId) => {
 
 // 处理子节点重新排序
 const handleReorderChildren = async (data) => {
+  if (state.readOnly) {
+    ElMessage.warning('当前展示的是在线库（只读）。请新建本地族谱或打开本地 .db 文件后再编辑。')
+    return
+  }
   const { parentId, fromIndex, toIndex } = data
   console.log('处理排序:', { parentId, fromIndex, toIndex })
   try {
@@ -451,6 +500,10 @@ const ganZhiToSolar = (ganZhiStr) => {
   max-width: 1400px;
   margin: 0 auto;
   width: 100%;
+}
+
+.source-row {
+  padding: var(--space-2) var(--space-4) 0;
 }
 
 .page-toolbar {

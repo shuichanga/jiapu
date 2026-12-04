@@ -6,6 +6,7 @@ let db = null
 let fileHandle = null
 let photosDirHandle = null
 let dbDirectoryHandle = null  // 数据库所在目录的句柄
+let dbSource = 'none'         // 'none' | 'local' | 'online'（在线库只读展示）
 
 export const GenealogyDB = {
   // 初始化数据库引擎
@@ -16,6 +17,10 @@ export const GenealogyDB = {
       this.createTables()
       // 确保新表存在（用于兼容旧数据库文件）
       this.ensureTables()
+      // 确保所有必需列存在（兼容旧库）
+      this.ensureTableColumns()
+      // 新建的空库属于本地库（可编辑）
+      dbSource = 'local'
       return db
     } catch (error) {
       console.error('初始化数据库失败:', error)
@@ -42,6 +47,8 @@ export const GenealogyDB = {
        排行 TEXT,
         father_id TEXT,
         mother_id TEXT,
+        bf_id TEXT,
+        jt_id TEXT,
         parent_relationship TEXT,
         family_relationship TEXT,
         occupation TEXT,
@@ -154,8 +161,11 @@ export const GenealogyDB = {
 
       // 确保新表存在（旧数据库迁移）
       this.ensureTables()
+      // 确保所有必需列存在（旧库自动补列，含 bf_id/jt_id）
+      this.ensureTableColumns()
 
-      // 重置照片目录句柄，因为打开了新的数据库，需要重新设置照片目录
+      // 本地库来源标记（照片目录句柄重置）
+      dbSource = 'local'
       photosDirHandle = null
       dbDirectoryHandle = null
 
@@ -229,6 +239,32 @@ export const GenealogyDB = {
     return db !== null
   },
 
+  // 当前数据来源：'none' | 'local' | 'online'
+  getDbSource() {
+    return dbSource
+  },
+
+  // 在线库只读模式（私版）
+  isReadOnly() {
+    return dbSource === 'online'
+  },
+
+  // 拉取在线库 .db 并加载（私版只读展示；不设文件句柄，不阻塞本地功能）
+  async loadOnlineDb(url) {
+    const res = await fetch(url, { cache: 'no-cache' })
+    if (!res.ok) throw new Error('在线库返回 HTTP ' + res.status)
+    const buffer = await res.arrayBuffer()
+    const SQL = await initSqlJs({ locateFile: file => wasmUrl })
+    db = new SQL.Database(new Uint8Array(buffer))
+    this.ensureTables()
+    this.ensureTableColumns()
+    dbSource = 'online'
+    fileHandle = null
+    photosDirHandle = null
+    dbDirectoryHandle = null
+    return true
+  },
+
   // 设置目录句柄（由 App.vue 调用）
   async setDirectoryHandle(dirHandle) {
     dbDirectoryHandle = dirHandle
@@ -246,6 +282,11 @@ export const GenealogyDB = {
   async saveFile() {
     if (!db) {
       alert('没有可保存的数据')
+      return false
+    }
+
+    if (dbSource === 'online') {
+      alert('当前展示的是在线库（只读）。请新建本地族谱或打开本地 .db 文件后再保存。')
       return false
     }
 
@@ -343,7 +384,9 @@ export const GenealogyDB = {
         { name: 'achievements', sql: 'ALTER TABLE persons ADD COLUMN achievements TEXT' },
         { name: 'evaluation', sql: 'ALTER TABLE persons ADD COLUMN evaluation TEXT' },
         { name: 'bio', sql: 'ALTER TABLE persons ADD COLUMN bio TEXT' },
-        { name: 'photo_path', sql: 'ALTER TABLE persons ADD COLUMN photo_path TEXT' }
+        { name: 'photo_path', sql: 'ALTER TABLE persons ADD COLUMN photo_path TEXT' },
+        { name: 'bf_id', sql: 'ALTER TABLE persons ADD COLUMN bf_id TEXT' },
+        { name: 'jt_id', sql: 'ALTER TABLE persons ADD COLUMN jt_id TEXT' }
       ]
 
       requiredColumns.forEach(col => {
@@ -370,8 +413,8 @@ export const GenealogyDB = {
     const now = new Date().toISOString()
 
     db.run(`
-      INSERT INTO persons (id, name, gender, generation, birth_date, death_date, age_at_death, burial_place, tomb_address, tomb_lng, tomb_lat, zibei, zi, hao, 排行, father_id, mother_id, parent_relationship, family_relationship, occupation, official_title, education, achievements, evaluation, bio, photo_path, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO persons (id, name, gender, generation, birth_date, death_date, age_at_death, burial_place, tomb_address, tomb_lng, tomb_lat, zibei, zi, hao, 排行, father_id, mother_id, bf_id, jt_id, parent_relationship, family_relationship, occupation, official_title, education, achievements, evaluation, bio, photo_path, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `, [
       id,
       person.name || null,
@@ -390,6 +433,8 @@ export const GenealogyDB = {
       person.排行 || null,
       person.father_id || null,
       person.mother_id || null,
+      person.bf_id || null,
+      person.jt_id || null,
       person.parent_relationship || null,
       person.family_relationship || null,
       person.occupation || null,
@@ -415,7 +460,7 @@ export const GenealogyDB = {
 
     db.run(`
       UPDATE persons
-      SET name = ?, gender = ?, generation = ?, birth_date = ?, death_date = ?, age_at_death = ?, burial_place = ?, tomb_address = ?, tomb_lng = ?, tomb_lat = ?, zibei = ?, zi = ?, hao = ?, 排行 = ?, father_id = ?, mother_id = ?, parent_relationship = ?, family_relationship = ?, occupation = ?, official_title = ?, education = ?, achievements = ?, evaluation = ?, bio = ?, photo_path = ?, updated_at = ?
+      SET name = ?, gender = ?, generation = ?, birth_date = ?, death_date = ?, age_at_death = ?, burial_place = ?, tomb_address = ?, tomb_lng = ?, tomb_lat = ?, zibei = ?, zi = ?, hao = ?, 排行 = ?, father_id = ?, mother_id = ?, bf_id = ?, jt_id = ?, parent_relationship = ?, family_relationship = ?, occupation = ?, official_title = ?, education = ?, achievements = ?, evaluation = ?, bio = ?, photo_path = ?, updated_at = ?
       WHERE id = ?
     `, [
       person.name || null,
@@ -434,6 +479,8 @@ export const GenealogyDB = {
       person.排行 || null,
       person.father_id || null,
       person.mother_id || null,
+      person.bf_id || null,
+      person.jt_id || null,
       person.parent_relationship || null,
       person.family_relationship || null,
       person.occupation || null,
@@ -453,6 +500,11 @@ export const GenealogyDB = {
     db.run('DELETE FROM parent_child WHERE child_id = ?', [id])
     db.run('DELETE FROM parent_child WHERE parent_id = ?', [id])
     db.run('DELETE FROM marriages WHERE husband_id = ? OR wife_id = ?', [id, id])
+    // 清理其他人员指向被删者的引用，避免悬空
+    db.run('UPDATE persons SET father_id = NULL WHERE father_id = ?', [id])
+    db.run('UPDATE persons SET mother_id = NULL WHERE mother_id = ?', [id])
+    db.run('UPDATE persons SET bf_id = NULL WHERE bf_id = ?', [id])
+    db.run('UPDATE persons SET jt_id = NULL WHERE jt_id = ?', [id])
     db.run('DELETE FROM persons WHERE id = ?', [id])
   },
 
@@ -818,6 +870,8 @@ export const GenealogyDB = {
       排行: person.排行,
       father_id: person.father_id,
       mother_id: person.mother_id,
+      bf_id: person.bf_id,
+      jt_id: person.jt_id,
       parent_relationship: person.parent_relationship,
       family_relationship: person.family_relationship,
       occupation: person.occupation,

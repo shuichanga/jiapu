@@ -97,15 +97,30 @@ body {
 .el-button--primary:hover {
   background-color: #406b5d !important;
   border-color: #406b5d !important;
+  color: white !important;
 }
 
 .el-button--primary:focus {
   background-color: #406b5d !important;
   border-color: #406b5d !important;
+  color: white !important;
   box-shadow: 0 0 0 2px rgba(80, 134, 116, 0.2) !important;
 }
 
-.el-button:hover {
+.el-button--primary:active {
+  background-color: #365a4f !important;
+  border-color: #365a4f !important;
+  color: white !important;
+}
+
+.el-button--primary:disabled {
+  background-color: var(--color-neutral-300) !important;
+  border-color: var(--color-neutral-300) !important;
+  color: white !important;
+  opacity: 0.6;
+}
+
+.el-button:not(.el-button--primary):not(.el-button--success):not(.el-button--warning):not(.el-button--danger):hover {
   color: #508674;
 }
 

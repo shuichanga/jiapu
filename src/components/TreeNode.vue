@@ -24,7 +24,7 @@
         </div>
       </div>
       
-      <div class="node-actions">
+      <div class="node-actions" v-if="!readonly">
         <el-tooltip content="添加配偶" placement="top">
           <el-button type="success" size="small" circle @click.stop="handleAddSpouse">
             <el-icon><Plus /></el-icon>
@@ -37,13 +37,13 @@
         </el-tooltip>
       </div>
     </div>
-    
+
     <div class="node-children" v-if="isExpanded && hasChildren">
       <div class="children-container">
         <div class="children-list">
-          <div 
-            class="child-wrapper" 
-            v-for="(child, index) in node.children" 
+          <div
+            class="child-wrapper"
+            v-for="(child, index) in node.children"
             :key="child.id"
             draggable="true"
             @dragstart.stop="handleDragStart($event, child, index)"
@@ -56,6 +56,7 @@
               :node="child"
               :level="0"
               :selected-person-id="selectedPersonId"
+              :readonly="readonly"
               @select="$emit('select', $event)"
               @add-spouse="$emit('add-spouse', $event)"
               @add-child="$emit('add-child', $event)"
@@ -84,6 +85,10 @@ const props = defineProps({
   selectedPersonId: {
     type: [Number, String, null],
     default: null
+  },
+  readonly: {
+    type: Boolean,
+    default: false
   }
 })
 

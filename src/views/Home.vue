@@ -1,15 +1,13 @@
 <template>
   <div>
     <!-- Hero 区域 - 移出 home-page 容器，避免被 max-width 约束 -->
-    <section class="hero-section">
+    <section class="hero-section" :style="{ backgroundImage: `url(${siteConfig.assets.bg})` }">
       <div class="hero-content">
         <h1 class="hero-title">
           <span class="title-line">传承家族记忆</span>
           <span class="title-line accent">延续文化根脉</span>
         </h1>
-        <p class="hero-desc">
-          以宁静禅意之心，追溯家族渊源，记录世代传承，让每一份记忆都有归处
-        </p>
+        <p class="hero-desc">{{ siteConfig.copy.slogan }}</p>
         <div class="hero-actions">
           <el-button
             type="primary"
@@ -33,20 +31,12 @@
       <div class="origin-content">
         <div class="origin-text">
           <h3>源远流长，世代相传</h3>
-          <p>
-            我族源自华夏大地，历经数百年风雨沧桑，枝繁叶茂，子孙绵延。从先祖筚路蓝缕、开基立业，到如今家族兴旺、人才辈出，每一代人都以自己的方式续写着家族的辉煌篇章。
-          </p>
-          <p>
-            家族历来重视教育传承，崇尚"耕读传家"之训。历代先贤或以学问立身，或以德行传世，留下了宝贵的精神财富。族谱记载的不仅是血脉的延续，更是文化的传承与精神的接力。
-          </p>
-          <p>
-            如今，我们重修族谱、整理家史，旨在让后人知晓来处，铭记根本。无论身在何方，血脉相连的亲情与文化认同，始终是家族成员心中最温暖的归属。
-          </p>
+          <p v-for="(para, i) in originParagraphs" :key="i">{{ para }}</p>
           <p class="origin-link">了解更多 →</p>
         </div>
         <div class="origin-image">
           <img
-            src="/images/jiazuyuanyan.webp"
+            :src="siteConfig.yuanyuan.bg"
             alt="家族渊源"
           />
         </div>
@@ -93,9 +83,9 @@
           class="gallery-item"
         >
           <div class="gallery-image">
-            <img :src="item.url" :alt="item.caption" />
+            <img :src="item.url" :alt="item.title" />
             <div class="gallery-overlay">
-              <span class="gallery-caption">{{ item.caption }}</span>
+              <span class="gallery-caption">{{ item.title }}</span>
             </div>
           </div>
         </div>
@@ -107,50 +97,22 @@
 </template>
 
 <script setup>
-import { inject, computed } from 'vue'
-import { useRouter } from 'vue-router'
-import { ElMessage } from 'element-plus'
-import {
-  FolderOpened,
-  Plus,
-  Collection,
-  Grid,
-  Reading,
-  Share,
-  User,
-  ArrowRight,
-  Printer,
-  Search,
-  Picture
-} from '@element-plus/icons-vue'
-import { GenealogyDB } from '../utils/db'
+import { computed } from 'vue'
+import { Grid, Reading, User, Search, ArrowRight } from '@element-plus/icons-vue'
+import { siteConfig } from '../utils/siteConfig'
 
-const router = useRouter()
-const { state, actions } = inject('store')
-const dbLoaded = computed(() => state.dbLoaded)
+/* 渊源文案：按行拆段（空行跳过） */
+const originParagraphs = computed(() =>
+  String(siteConfig.yuanyuan.text || '')
+    .split(/\r?\n/)
+    .map(s => s.trim())
+    .filter(Boolean)
+)
 
-const galleryItems = [
-  {
-    url: 'https://images.unsplash.com/photo-1516961642265-531546e84af2?w=400&h=300&fit=crop',
-    caption: '祖宅老院 · 1950s'
-  },
-  {
-    url: 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?w=400&h=300&fit=crop',
-    caption: '家族合影 · 1962'
-  },
-  {
-    url: 'https://images.unsplash.com/photo-1505664194779-8beaceb93744?w=400&h=300&fit=crop',
-    caption: '族谱古籍 · 清代'
-  },
-  {
-    url: 'https://images.unsplash.com/photo-1469474968028-56623f02e42e?w=400&h=300&fit=crop',
-    caption: '故里山水 · 家乡风貌'
-  },
-  {
-    url: 'https://images.unsplash.com/photo-1518998053901-5348d3961a04?w=400&h=300&fit=crop',
-    caption: '宗祠建筑 · 传承之地'
-  }
-]
+/* 家庭影像：设置表格 photos 字段（每行 "标题","链接"） */
+const galleryItems = computed(() =>
+  (siteConfig.photos || []).filter(p => p && p.url)
+)
 
 const features = [
   {
@@ -175,27 +137,8 @@ const features = [
   }
 ]
 
-const handleOpenDb = async () => {
-  const success = await GenealogyDB.openFile()
-  if (success) {
-    actions.setDbLoaded(true)
-    ElMessage.success('数据库加载成功')
-    router.push('/management')
-  }
-}
-
 const scrollToOrigin = () => {
   document.getElementById('origin-section')?.scrollIntoView({ behavior: 'smooth' })
-}
-
-const handleCreateDb = async () => {
-  await GenealogyDB.init()
-  const success = await GenealogyDB.saveAsFile()
-  if (success) {
-    actions.setDbLoaded(true)
-    ElMessage.success('新族谱创建成功')
-    router.push('/management')
-  }
 }
 </script>
 
@@ -219,8 +162,7 @@ const handleCreateDb = async () => {
   width: 100vw;
   margin-left: calc(-50vw + 50%);
   
-  /* 背景图片设置 - 支持主流格式：jpg, jpeg, png, webp, gif（包括动态gif） */
-  background-image: url('/images/zupuBJ-1.gif');
+  /* 背景图片由设置表格 assets.bg 配置（模板内联绑定） */
   background-repeat: no-repeat;
   background-position: center center;
   /* 确保背景图片占满整个屏幕宽度和高度 */

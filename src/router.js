@@ -1,4 +1,5 @@
 import { createRouter, createWebHistory } from 'vue-router'
+import { siteConfig } from './utils/siteConfig'
 import Home from './views/Home.vue'
 import Management from './views/Management.vue'
 import Chart from './views/Chart.vue'
@@ -27,7 +28,25 @@ const routes = [
     path: '/print',
     name: 'PrintExport',
     component: PrintExport,
-    meta: { title: '输出设置' }
+    meta: { title: '排版打印' }
+  },
+  {
+    path: '/pricing',
+    name: 'Pricing',
+    component: () => import('./views/Pricing.vue'),
+    meta: { title: '打印服务' }
+  },
+  {
+    path: '/pay',
+    name: 'Pay',
+    component: () => import('./views/Pay.vue'),
+    meta: { title: '订单支付' }
+  },
+  {
+    path: '/login',
+    name: 'Login',
+    component: () => import('./views/Login.vue'),
+    meta: { title: '用户登录' }
   },
   {
     path: '/statistics',
@@ -49,7 +68,9 @@ const router = createRouter({
 })
 
 router.beforeEach((to, from, next) => {
-  document.title = to.meta.title + ' - 饶氏族谱'
+  /* 标签页标题：页面名 - 站名 - 副标题（副标题为空则省略） */
+  const parts = [to.meta.title || '', siteConfig.copy.siteName, siteConfig.copy.subtitle].filter(Boolean)
+  document.title = parts.join(' - ')
   next()
 })
 

@@ -1,0 +1,13 @@
+{
+  "copy": {
+    "siteName": "示例家族 · 族谱"
+  },
+  "assets": {
+    "bg": "/images/beijing.webp",
+    "logo": ""
+  },
+  "pay": {
+    "hint": "排版打印为收费功能",
+    "price": ""
+  }
+}
