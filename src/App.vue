@@ -16,7 +16,17 @@
           <el-menu-item index="/statistics">数据统计</el-menu-item>
           <el-menu-item index="/print">排版打印</el-menu-item>
           <el-menu-item index="/pricing">打印服务</el-menu-item>
+          <el-menu-item v-if="!authState.token" index="/login">登录</el-menu-item>
         </el-menu>
+        <el-dropdown v-if="authState.token" class="header-auth" trigger="click" @command="handleAuthCommand">
+          <button class="auth-user" type="button">{{ authState.username }}</button>
+          <template #dropdown>
+            <el-dropdown-menu>
+              <el-dropdown-item command="account">用户中心</el-dropdown-item>
+              <el-dropdown-item command="logout" divided>退出登录</el-dropdown-item>
+            </el-dropdown-menu>
+          </template>
+        </el-dropdown>
       </div>
     </el-header>
     
@@ -88,17 +98,32 @@
 </template>
 
 <script setup>
-import { computed, provide, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { computed, provide, ref, watch, onMounted } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { FolderOpened } from '@element-plus/icons-vue'
 import { useStore } from './utils/store'
 import { GenealogyDB } from './utils/db'
 import { siteConfig, loadSiteConfig, applySeo, isPrivate, env } from './utils/siteConfig'
+import { authState, logout, refreshMe } from './utils/auth'
 
 const route = useRoute()
+const router = useRouter()
 const activeMenu = computed(() => route.path)
 const isHomePage = computed(() => route.path === '/')
+
+/* 会话恢复：有 token 时同步一次最新权限 */
+onMounted(() => { if (authState.token) refreshMe().catch(() => {}) })
+
+async function handleAuthCommand(cmd) {
+  if (cmd === 'account') {
+    router.push('/account')
+  } else if (cmd === 'logout') {
+    await logout()
+    ElMessage.success('已退出登录')
+    router.push('/')
+  }
+}
 
 // 站点配置：环境变量 + 设置表格（CONFIG_URL），逐键兜底
 loadSiteConfig().then(async () => {
@@ -254,6 +279,28 @@ const handleSelectPhotosDir = async () => {
 .header-menu .el-menu-item.is-active {
   color: #508674;
   background: rgba(255, 255, 255, 0.1);
+}
+
+/* 顶栏登录状态区 */
+.header-auth {
+  flex-shrink: 0;
+  margin-left: var(--space-2);
+}
+
+.auth-user {
+  background: none;
+  border: 1px solid var(--color-neutral-200, #e5e7eb);
+  border-radius: 6px;
+  padding: var(--space-1) var(--space-3);
+  font-size: 14px;
+  color: #2d3a2d;
+  cursor: pointer;
+  line-height: 1.5;
+}
+
+.auth-user:hover {
+  border-color: #508674;
+  color: #508674;
 }
 
 .app-main {

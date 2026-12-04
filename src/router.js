@@ -49,6 +49,12 @@ const routes = [
     meta: { title: '用户登录' }
   },
   {
+    path: '/account',
+    name: 'Account',
+    component: () => import('./views/Account.vue'),
+    meta: { title: '用户中心' }
+  },
+  {
     path: '/statistics',
     name: 'Statistics',
     component: () => import('./views/Statistics.vue'),
