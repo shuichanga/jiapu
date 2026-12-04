@@ -149,14 +149,14 @@
 </template>
 
 <script setup>
-import { ref, reactive, inject, computed } from 'vue'
+import { ref, reactive, inject, computed, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { FolderOpened, Download, Plus, Calendar } from '@element-plus/icons-vue'
 import GenealogyTree from '../components/GenealogyTree.vue'
 import PersonEditor from '../components/PersonEditor.vue'
 import { GenealogyDB } from '../utils/db'
 import { env } from '../utils/siteConfig'
-import { authState, hasSyncPerm } from '../utils/auth'
+import { authState, hasSyncPerm, refreshMe } from '../utils/auth'
 
 // 从全局状态获取数据库状态
 const { state, actions } = inject('store')
@@ -337,6 +337,9 @@ const pubEndGen = computed(() => {
   const max = pubGenOptions.value.length
   return pubRange.value === 'all' ? max : Math.min(max, pubStart.value + (+pubRange.value) - 1)
 })
+
+/* 挂载时刷新会话权限：管理员刚授予 perm.sync 后无需重新登录即可看到发布按钮 */
+onMounted(() => { if (authState.token) refreshMe().catch(() => {}) })
 const pubPersonCount = computed(() => {
   const rows = GenealogyDB.getAllPersons ? GenealogyDB.getAllPersons() : []
   return rows.filter(p => {

@@ -136,9 +136,10 @@ export const GenealogyDB = {
   /* ============ 发布导出：代数范围完整子集 .db（SYNC 在线库上传用） ============
    * 整库复制后删除范围外数据（schema 完全保真，含补列）：
    * - persons 只保留 [startGen, endGen] 代；parent_child / marriages 删除触及范围外人员的行；
-   * - photos 删除保留人员 photo_path 未引用的行；zibei / family_info 保留；
-   * - 悬空引用清洗：father_id/mother_id/bf_id/jt_id 指向范围外 → 置 NULL。 */
-  async exportSubsetDb({ startGen = 1, endGen = Infinity } = {}) {
+   * - 悬空引用清洗：father_id/mother_id/bf_id/jt_id 指向范围外 → 置 NULL；
+   * - 照片内嵌：清空 photos 后把保留人员的照片读出转 base64 写入 photo_data（私版无照片目录也能显示）。
+   * readPhoto 可注入（测试用），默认走 getPhoto（文件系统优先，回退读库）。 */
+  async exportSubsetDb({ startGen = 1, endGen = Infinity, readPhoto } = {}) {
     if (!db) throw new Error('数据库未加载')
     const SQL = await initSqlJs({ locateFile: file => wasmUrl })
     const out = new SQL.Database(db.export())
@@ -149,10 +150,25 @@ export const GenealogyDB = {
     out.run('DELETE FROM persons WHERE generation < ? OR generation > ?', [lo, hi])
     out.run('DELETE FROM parent_child WHERE parent_id NOT IN (SELECT id FROM persons) OR child_id NOT IN (SELECT id FROM persons)')
     out.run('DELETE FROM marriages WHERE husband_id NOT IN (SELECT id FROM persons) OR wife_id NOT IN (SELECT id FROM persons)')
-    out.run("DELETE FROM photos WHERE file_name NOT IN (SELECT photo_path FROM persons WHERE photo_path IS NOT NULL)")
     ;['father_id', 'mother_id', 'bf_id', 'jt_id'].forEach(col => {
       out.run(`UPDATE persons SET ${col}=NULL WHERE ${col} IS NOT NULL AND ${col} NOT IN (SELECT id FROM persons)`)
     })
+
+    /* 照片内嵌：逐个读取保留人员的照片，base64 写入 photos 表 */
+    out.run('DELETE FROM photos')
+    const reader = readPhoto || ((p) => GenealogyDB.getPhoto(p))
+    const kept = out.exec('SELECT id, photo_path FROM persons WHERE photo_path IS NOT NULL')
+    if (kept.length) {
+      const ins = out.prepare('INSERT INTO photos (file_name, photo_data) VALUES (?,?)')
+      for (const r of kept[0].values) {
+        const path = String(r[1])
+        try {
+          const dataUrl = await reader(path)
+          if (dataUrl) ins.run([path, String(dataUrl)])
+        } catch (e) { /* 读不到的照片跳过 */ }
+      }
+      ins.free()
+    }
 
     const cnt = out.exec('SELECT COUNT(*) FROM persons')
     const maxGen = out.exec('SELECT MAX(generation) FROM persons')
@@ -958,39 +974,50 @@ export const GenealogyDB = {
     }
   },
 
-  // 获取照片
+  // 获取照片：优先文件系统（本地库 + 照片目录），无目录时回退读库内嵌照片（在线库发布后私版可见）
   async getPhoto(photoPath) {
-    if (!photosDirHandle) {
-      return null
-    }
+    if (photosDirHandle) {
+      try {
+        const parts = photoPath.replace('photos/', '').split('/')
+        if (parts.length >= 2) {
+          const [safeName, ...fileNameParts] = parts
+          const fileName = fileNameParts.join('/')
 
-    try {
-      const parts = photoPath.replace('photos/', '').split('/')
-      if (parts.length >= 2) {
-        const [safeName, ...fileNameParts] = parts
-        const fileName = fileNameParts.join('/')
+          const personDirHandle = await photosDirHandle.getDirectoryHandle(safeName)
+          const fileHandle = await personDirHandle.getFileHandle(fileName)
+          const file = await fileHandle.getFile()
+          const buffer = await file.arrayBuffer()
+          const bytes = new Uint8Array(buffer)
 
-        const personDirHandle = await photosDirHandle.getDirectoryHandle(safeName)
-        const fileHandle = await personDirHandle.getFileHandle(fileName)
-        const file = await fileHandle.getFile()
-        const buffer = await file.arrayBuffer()
-        const bytes = new Uint8Array(buffer)
-        
-        // 使用更安全的方式转换 base64，避免大文件超出参数限制
-        let binary = ''
-        const len = bytes.byteLength
-        for (let i = 0; i < len; i++) {
-          binary += String.fromCharCode(bytes[i])
+          // 使用更安全的方式转换 base64，避免大文件超出参数限制
+          let binary = ''
+          const len = bytes.byteLength
+          for (let i = 0; i < len; i++) {
+            binary += String.fromCharCode(bytes[i])
+          }
+          const base64 = btoa(binary)
+          return `data:image/jpeg;base64,${base64}`
         }
-        const base64 = btoa(binary)
-        return `data:image/jpeg;base64,${base64}`
+      } catch (error) {
+        // 文件不存在时回退读库
       }
-
-      return null
-    } catch (error) {
-      // 文件不存在时静默返回 null
-      return null
     }
+
+    if (db) {
+      try {
+        const stmt = db.prepare('SELECT photo_data FROM photos WHERE file_name = ?')
+        stmt.bind([photoPath])
+        let dataUrl = null
+        if (stmt.step()) dataUrl = stmt.getAsObject().photo_data || null
+        stmt.free()
+        if (!dataUrl) return null
+        dataUrl = String(dataUrl)
+        return dataUrl.startsWith('data:') ? dataUrl : `data:image/jpeg;base64,${dataUrl}`
+      } catch (error) {
+        return null
+      }
+    }
+    return null
   },
 
   // 删除照片
