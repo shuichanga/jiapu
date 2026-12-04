@@ -4,6 +4,14 @@
       <el-tag :type="state.readOnly ? 'info' : 'success'" size="small" effect="plain">
         {{ state.readOnly ? '数据源：在线库（只读）' : '数据源：本地库' }}
       </el-tag>
+      <el-button
+        v-if="!state.readOnly && hasSyncPerm()"
+        type="primary"
+        size="small"
+        @click="publishDialogVisible = true"
+      >
+        发布在线库
+      </el-button>
     </div>
     <el-row :gutter="20" class="main-content" v-if="state.dbLoaded">
       <el-col :span="16">
@@ -43,6 +51,35 @@
         <el-button @click="handleSaveAsDb">创建新族谱</el-button>
       </div>
     </el-empty>
+
+    <!-- 发布在线库对话框（站长：选代数范围 → 生成完整子集 → 整库上传替换） -->
+    <el-dialog
+      v-model="publishDialogVisible"
+      title="发布在线库"
+      width="440px"
+      destroy-on-close
+    >
+      <el-form label-width="90px">
+        <el-form-item label="起始代数">
+          <el-select v-model.number="pubStart" style="width: 100%">
+            <el-option v-for="g in pubGenOptions" :key="g" :value="g" :label="'第 ' + g + ' 代'" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="代数范围">
+          <el-select v-model="pubRange" style="width: 100%">
+            <el-option value="all" label="全部" />
+            <el-option v-for="n in pubRangeOptions" :key="n" :value="n" :label="n + ' 代'" />
+          </el-select>
+        </el-form-item>
+        <p class="publish-meta">
+          将发布第 {{ pubStart }} ~ {{ pubEndGen }} 代共 {{ pubPersonCount }} 人，上传后整体替换当前在线库（私版随即只读展示新版）。
+        </p>
+      </el-form>
+      <template #footer>
+        <el-button @click="publishDialogVisible = false">取消</el-button>
+        <el-button type="primary" :loading="publishing" @click="handlePublish">发布</el-button>
+      </template>
+    </el-dialog>
 
     <!-- 添加人员对话框 -->
     <el-dialog
@@ -118,6 +155,8 @@ import { FolderOpened, Download, Plus, Calendar } from '@element-plus/icons-vue'
 import GenealogyTree from '../components/GenealogyTree.vue'
 import PersonEditor from '../components/PersonEditor.vue'
 import { GenealogyDB } from '../utils/db'
+import { env } from '../utils/siteConfig'
+import { authState, hasSyncPerm } from '../utils/auth'
 
 // 从全局状态获取数据库状态
 const { state, actions } = inject('store')
@@ -280,6 +319,65 @@ const handleSaveDb = async () => {
     return
   }
   await GenealogyDB.saveFile()
+}
+
+/* ============ 发布在线库（SYNC，站长） ============ */
+const publishDialogVisible = ref(false)
+const pubStart = ref(1)
+const pubRange = ref('all')
+const pubRangeOptions = [1, 2, 3, 5, 10, 12]
+const publishing = ref(false)
+
+const pubGenOptions = computed(() => {
+  const rows = GenealogyDB.getAllPersons ? GenealogyDB.getAllPersons() : []
+  const max = rows.reduce((m, p) => Math.max(m, +p.generation || 1), 1)
+  return Array.from({ length: max }, (_, k) => k + 1)
+})
+const pubEndGen = computed(() => {
+  const max = pubGenOptions.value.length
+  return pubRange.value === 'all' ? max : Math.min(max, pubStart.value + (+pubRange.value) - 1)
+})
+const pubPersonCount = computed(() => {
+  const rows = GenealogyDB.getAllPersons ? GenealogyDB.getAllPersons() : []
+  return rows.filter(p => {
+    const g = +p.generation || 1
+    return g >= pubStart.value && g <= pubEndGen.value
+  }).length
+})
+
+const handlePublish = async () => {
+  if (!env.apiBase) {
+    ElMessage.info('同步服务未配置（API_BASE），无法发布')
+    return
+  }
+  if (!authState.token) {
+    ElMessage.warning('请先登录站长账号')
+    return
+  }
+  publishing.value = true
+  try {
+    const endGen = pubRange.value === 'all' ? Infinity : pubStart.value + (+pubRange.value) - 1
+    const { data, personCount } = await GenealogyDB.exportSubsetDb({ startGen: pubStart.value, endGen })
+    const res = await fetch(`${env.apiBase}/api/sync/db?genStart=${pubStart.value}&genEnd=${pubEndGen.value}&personCount=${personCount}`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/octet-stream',
+        'Authorization': 'Bearer ' + authState.token
+      },
+      body: data
+    })
+    const r = await res.json().catch(() => ({}))
+    if (!res.ok) {
+      ElMessage.error(r.message || '发布失败，请稍后重试')
+      return
+    }
+    ElMessage.success(`发布成功（第 ${r.genStart || pubStart.value} ~ ${r.genEnd || '?'} 代 · ${personCount} 人 · 版本 v${r.version}）`)
+    publishDialogVisible.value = false
+  } catch (e) {
+    ElMessage.error('发布失败：' + (e?.message || '网络异常'))
+  } finally {
+    publishing.value = false
+  }
 }
 
 // 另存为
@@ -504,6 +602,16 @@ const ganZhiToSolar = (ganZhiStr) => {
 
 .source-row {
   padding: var(--space-2) var(--space-4) 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.publish-meta {
+  margin: 0;
+  font-size: 13px;
+  color: #6b7280;
+  line-height: 1.5;
 }
 
 .page-toolbar {

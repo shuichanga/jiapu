@@ -8,6 +8,90 @@ let photosDirHandle = null
 let dbDirectoryHandle = null  // 数据库所在目录的句柄
 let dbSource = 'none'         // 'none' | 'local' | 'online'（在线库只读展示）
 
+/* 全量建表 DDL（发布子集导出复用；列顺序即 persons 表 SELECT * 顺序，改动需同步 exportSubsetDb） */
+function runCreateTables(target) {
+  target.run(`
+    CREATE TABLE IF NOT EXISTS persons (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      gender TEXT NOT NULL,
+      generation INTEGER DEFAULT 1,
+      birth_date TEXT,
+      death_date TEXT,
+      age_at_death INTEGER,
+      burial_place TEXT,
+      tomb_address TEXT,
+      zibei TEXT,
+      zi TEXT,
+      hao TEXT,
+     排行 TEXT,
+      father_id TEXT,
+      mother_id TEXT,
+      bf_id TEXT,
+      jt_id TEXT,
+      parent_relationship TEXT,
+      family_relationship TEXT,
+      occupation TEXT,
+      official_title TEXT,
+      education TEXT,
+      achievements TEXT,
+      evaluation TEXT,
+      bio TEXT,
+      photo_path TEXT,
+      created_at TEXT DEFAULT (datetime('now')),
+      updated_at TEXT DEFAULT (datetime('now')),
+      FOREIGN KEY (father_id) REFERENCES persons(id),
+      FOREIGN KEY (mother_id) REFERENCES persons(id)
+    )
+  `)
+  target.run(`
+    CREATE TABLE IF NOT EXISTS marriages (
+      id TEXT PRIMARY KEY,
+      husband_id TEXT NOT NULL,
+      wife_id TEXT NOT NULL,
+      marriage_order INTEGER DEFAULT 1,
+      marriage_date TEXT,
+      FOREIGN KEY (husband_id) REFERENCES persons(id),
+      FOREIGN KEY (wife_id) REFERENCES persons(id)
+    )
+  `)
+  target.run(`
+    CREATE TABLE IF NOT EXISTS parent_child (
+      id TEXT PRIMARY KEY,
+      parent_id TEXT NOT NULL,
+      child_id TEXT NOT NULL,
+      relation_type TEXT DEFAULT 'father',
+      sort_order INTEGER DEFAULT 0,
+      FOREIGN KEY (parent_id) REFERENCES persons(id),
+      FOREIGN KEY (child_id) REFERENCES persons(id)
+    )
+  `)
+  target.run(`
+    CREATE TABLE IF NOT EXISTS family_info (
+      id INTEGER PRIMARY KEY,
+      family_name TEXT,
+      description TEXT,
+      created_at TEXT
+    )
+  `)
+  target.run(`
+    CREATE TABLE IF NOT EXISTS photos (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      file_name TEXT NOT NULL,
+      photo_data TEXT NOT NULL,
+      created_at TEXT DEFAULT (datetime('now'))
+    )
+  `)
+  target.run(`
+    CREATE TABLE IF NOT EXISTS zibei (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL UNIQUE,
+      sort_order INTEGER DEFAULT 0,
+      created_at TEXT DEFAULT (datetime('now'))
+    )
+  `)
+}
+
 export const GenealogyDB = {
   // 初始化数据库引擎
   async init() {
@@ -30,91 +114,7 @@ export const GenealogyDB = {
 
   // 创建表结构
   createTables() {
-    db.run(`
-      CREATE TABLE IF NOT EXISTS persons (
-        id TEXT PRIMARY KEY,
-        name TEXT NOT NULL,
-        gender TEXT NOT NULL,
-        generation INTEGER DEFAULT 1,
-        birth_date TEXT,
-        death_date TEXT,
-        age_at_death INTEGER,
-        burial_place TEXT,
-        tomb_address TEXT,
-        zibei TEXT,
-        zi TEXT,
-        hao TEXT,
-       排行 TEXT,
-        father_id TEXT,
-        mother_id TEXT,
-        bf_id TEXT,
-        jt_id TEXT,
-        parent_relationship TEXT,
-        family_relationship TEXT,
-        occupation TEXT,
-        official_title TEXT,
-        education TEXT,
-        achievements TEXT,
-        evaluation TEXT,
-        bio TEXT,
-        photo_path TEXT,
-        created_at TEXT DEFAULT (datetime('now')),
-        updated_at TEXT DEFAULT (datetime('now')),
-        FOREIGN KEY (father_id) REFERENCES persons(id),
-        FOREIGN KEY (mother_id) REFERENCES persons(id)
-      )
-    `)
-
-    db.run(`
-      CREATE TABLE IF NOT EXISTS marriages (
-        id TEXT PRIMARY KEY,
-        husband_id TEXT NOT NULL,
-        wife_id TEXT NOT NULL,
-        marriage_order INTEGER DEFAULT 1,
-        marriage_date TEXT,
-        FOREIGN KEY (husband_id) REFERENCES persons(id),
-        FOREIGN KEY (wife_id) REFERENCES persons(id)
-      )
-    `)
-
-    db.run(`
-      CREATE TABLE IF NOT EXISTS parent_child (
-        id TEXT PRIMARY KEY,
-        parent_id TEXT NOT NULL,
-        child_id TEXT NOT NULL,
-        relation_type TEXT DEFAULT 'father',
-        sort_order INTEGER DEFAULT 0,
-        FOREIGN KEY (parent_id) REFERENCES persons(id),
-        FOREIGN KEY (child_id) REFERENCES persons(id)
-      )
-    `)
-
-    db.run(`
-      CREATE TABLE IF NOT EXISTS family_info (
-        id INTEGER PRIMARY KEY,
-        family_name TEXT,
-        description TEXT,
-        created_at TEXT
-      )
-    `)
-
-    db.run(`
-      CREATE TABLE IF NOT EXISTS photos (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        file_name TEXT NOT NULL,
-        photo_data TEXT NOT NULL,
-        created_at TEXT DEFAULT (datetime('now'))
-      )
-    `)
-
-    db.run(`
-      CREATE TABLE IF NOT EXISTS zibei (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        name TEXT NOT NULL UNIQUE,
-        sort_order INTEGER DEFAULT 0,
-        created_at TEXT DEFAULT (datetime('now'))
-      )
-    `)
+    runCreateTables(db)
   },
 
   // 确保所有必要的表都已创建（用于旧数据库迁移）
@@ -133,9 +133,38 @@ export const GenealogyDB = {
     }
   },
 
+  /* ============ 发布导出：代数范围完整子集 .db（SYNC 在线库上传用） ============
+   * 整库复制后删除范围外数据（schema 完全保真，含补列）：
+   * - persons 只保留 [startGen, endGen] 代；parent_child / marriages 删除触及范围外人员的行；
+   * - photos 删除保留人员 photo_path 未引用的行；zibei / family_info 保留；
+   * - 悬空引用清洗：father_id/mother_id/bf_id/jt_id 指向范围外 → 置 NULL。 */
+  async exportSubsetDb({ startGen = 1, endGen = Infinity } = {}) {
+    if (!db) throw new Error('数据库未加载')
+    const SQL = await initSqlJs({ locateFile: file => wasmUrl })
+    const out = new SQL.Database(db.export())
+
+    const lo = Math.max(1, Math.floor(+startGen || 1))
+    const hi = Number.isFinite(+endGen) ? Math.floor(+endGen) : Number.MAX_SAFE_INTEGER
+
+    out.run('DELETE FROM persons WHERE generation < ? OR generation > ?', [lo, hi])
+    out.run('DELETE FROM parent_child WHERE parent_id NOT IN (SELECT id FROM persons) OR child_id NOT IN (SELECT id FROM persons)')
+    out.run('DELETE FROM marriages WHERE husband_id NOT IN (SELECT id FROM persons) OR wife_id NOT IN (SELECT id FROM persons)')
+    out.run("DELETE FROM photos WHERE file_name NOT IN (SELECT photo_path FROM persons WHERE photo_path IS NOT NULL)")
+    ;['father_id', 'mother_id', 'bf_id', 'jt_id'].forEach(col => {
+      out.run(`UPDATE persons SET ${col}=NULL WHERE ${col} IS NOT NULL AND ${col} NOT IN (SELECT id FROM persons)`)
+    })
+
+    const cnt = out.exec('SELECT COUNT(*) FROM persons')
+    const maxGen = out.exec('SELECT MAX(generation) FROM persons')
+    const personCount = cnt.length ? +cnt[0].values[0][0] : 0
+    const realEnd = maxGen.length && maxGen[0].values[0][0] != null ? +maxGen[0].values[0][0] : lo
+    const data = out.export()
+    out.close()
+    return { data, personCount, genStart: lo, genEnd: realEnd }
+  },
+
   // 打开本地文件
-  async openFile() {
-    if (!window.showOpenFilePicker) {
+  async openFile() {    if (!window.showOpenFilePicker) {
       alert('您的浏览器不支持直接打开本地文件，请使用 Chrome 或 Edge 浏览器（版本 86+）')
       return false
     }
