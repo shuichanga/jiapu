@@ -52,11 +52,18 @@ Thumbs.db
 ehthumbs.db
 
 # .trae files
-.trae  
+.trae
 # Database files
 *.db
 *.sqlite
 *.sqlite3
-*.sqlite3
-*.sqlite3
 数据库
+
+# 本地调试产物（线上 bundle/页面快照与配套一次性分析脚本，可随时重新抓取生成）
+scripts/index_live.js
+scripts/rao_live.js
+scripts/rao_index.html
+scripts/check-chunks.cjs
+
+# Vite 构建临时文件
+vite.config.js.timestamp-*
