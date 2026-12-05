@@ -11,9 +11,14 @@ const { state } = inject('store')
 onMounted(() => { if (authState.token) refreshMe().catch(() => {}) })
 
 const printText = computed(() => {
+  const perm = authState.perm
+  if (perm.quota != null) {
+    const remaining = Math.max(0, Number(perm.quota) - Number(perm.used || 0))
+    return remaining > 0 ? `已开通（剩余 ${remaining}/${perm.quota} 次）` : `次数已用完（${perm.used}/${perm.quota}）`
+  }
   if (!hasPrintPerm()) return '未开通'
-  if (!authState.perm.expiresAt) return '已开通（永久）'
-  return '已开通（至 ' + authState.perm.expiresAt.slice(0, 10) + '）'
+  if (!perm.expiresAt) return '已开通（永久）'
+  return '已开通（至 ' + perm.expiresAt.slice(0, 10) + '）'
 })
 const syncText = computed(() => authState.perm.sync ? '有（站长）' : '无')
 const dbText = computed(() => state.readOnly ? '在线库（只读）' : state.dbLoaded ? '本地库' : '未打开')

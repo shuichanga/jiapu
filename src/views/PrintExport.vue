@@ -51,7 +51,7 @@ import { useRouter, useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { GenealogyDB } from '../utils/db'
 import { engineDataFromDb } from '../utils/engineAdapter'
-import { authState, refreshMe, hasPrintPerm } from '../utils/auth'
+import { authState, refreshMe, hasPrintPerm, consumePrint } from '../utils/auth'
 
 const { state, actions } = inject('store')
 const router = useRouter()
@@ -184,7 +184,22 @@ async function gatePrint() {
   /* 已登录但权限刚开通（支付回调后回跳）→ 先刷新一次会话再放行 */
   if (authState.token) await refreshMe()
   if (hasPrintPerm()) {
-    allowIframePrint()
+    /* 服务端扣次（次数包记账）：QUOTA_EXCEEDED 明确拦截；
+     * 网络/存储异常放行不扣（fail-open），避免误伤已付费用户 */
+    const r = await consumePrint()
+    if (r.ok || (r.status !== 403 && r.status !== 401)) {
+      allowIframePrint()
+      return
+    }
+    await refreshMe().catch(() => {})
+    try {
+      await ElMessageBox.confirm(
+        '打印次数已用完，购买次数包或会员后即可继续打印导出。',
+        '次数已用完',
+        { confirmButtonText: '去购买', cancelButtonText: '取消', type: 'info' }
+      )
+    } catch { return }
+    router.push('/pricing')
     return
   }
   const back = route.fullPath
@@ -198,10 +213,11 @@ async function gatePrint() {
     } catch { return }
     router.push('/login?redirect=' + encodeURIComponent(back))
   } else {
+    const exhausted = authState.perm.quota != null && Number(authState.perm.used || 0) >= Number(authState.perm.quota)
     try {
       await ElMessageBox.confirm(
-        '当前账号暂无打印权限。开通后即可打印排版结果与导出 PDF。',
-        '需要开通打印服务',
+        exhausted ? '打印次数已用完，购买次数包或会员后即可继续打印导出。' : '当前账号暂无打印权限。开通后即可打印排版结果与导出 PDF。',
+        exhausted ? '次数已用完' : '需要开通打印服务',
         { confirmButtonText: '去开通', cancelButtonText: '取消', type: 'info' }
       )
     } catch { return }

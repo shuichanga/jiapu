@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, ref, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { env } from '../utils/siteConfig'
@@ -8,15 +8,35 @@ import { authState } from '../utils/auth'
 const route = useRoute()
 const router = useRouter()
 
-/* 套餐数据与 Pricing 页保持一致；正式订单在阶段 5 由后端创建 */
-const plans = {
-  single: { name: '单次打印授权', price: '9.9', desc: '一次族谱排版任务的打印与 PDF 导出权限' },
-  year: { name: '年度会员', price: '29.9', desc: '一年内不限次排版打印，适合多卷编修' },
-  forever: { name: '永久授权', price: '99.0', desc: '一次购买，永久使用全部打印功能' }
+/* 套餐数据：优先拉服务端生效价（后台改价即时反映），服务端不可用回退本地默认价 */
+const fallbackPlans = {
+  single: { name: '单次打印授权', price: '9.90', desc: '一次族谱排版任务的打印与 PDF 导出权限' },
+  count: { name: '打印次数包', price: '9.90', desc: '不限期，每次打印/导出扣一次' },
+  month: { name: '月度会员', price: '12.90', desc: '30 天内不限次排版打印' },
+  year: { name: '年度会员', price: '29.90', desc: '一年内不限次排版打印，适合多卷编修' },
+  forever: { name: '永久授权', price: '99.00', desc: '一次购买，永久使用全部打印功能' }
 }
+const plans = ref(fallbackPlans)
 
-const planId = computed(() => route.query.plan && plans[route.query.plan] ? route.query.plan : 'year')
-const plan = computed(() => plans[planId.value])
+onMounted(async () => {
+  if (!env.apiBase) return
+  try {
+    const res = await fetch(env.apiBase + '/api/pay/plans')
+    if (!res.ok) return
+    const data = await res.json()
+    if (!Array.isArray(data.plans)) return
+    const merged = {}
+    for (const p of data.plans) {
+      const base = fallbackPlans[p.id]
+      if (!base) continue
+      merged[p.id] = { ...base, name: p.name || base.name, price: p.price, desc: p.desc || base.desc }
+    }
+    if (Object.keys(merged).length) plans.value = merged
+  } catch { /* 服务端不可用回退默认价 */ }
+})
+
+const planId = computed(() => route.query.plan && plans.value[route.query.plan] ? route.query.plan : 'year')
+const plan = computed(() => plans.value[planId.value])
 
 const payMethod = ref('alipay')
 const agreed = ref(true)

@@ -3,8 +3,11 @@ import { env } from './siteConfig'
 
 /* ================================================================
  * 会话客户端（AUTH）：登录/注册/会话/权限，token 存 localStorage。
- *   - 后端接口：POST /api/auth/register|login|logout、GET /api/auth/me
- *   - perm = { print: boolean, expiresAt: ISO|null }，expiresAt 为 null 表示永久
+ *   - 后端接口：POST /api/auth/register|login|logout|consume-print、GET /api/auth/me
+ *   - perm = { print, expiresAt, sync, quota, used }：
+ *     expiresAt=null 表示不限期；quota!=null 表示次数包记账（used 已用），
+ *     quota 与会员并存（先扣次数），quota=null 表示从未购买次数包
+ *   - plan = 最近一次开通的套餐 id（single/count/month/year/forever）
  *   - 未配置 API_BASE 时所有请求返回占位错误，页面自行保留占位提示
  * ================================================================ */
 
@@ -24,34 +27,39 @@ function readCachedUser() {
 
 const cached = readCachedUser()
 
+function permFromServer(perm) {
+  return {
+    print: Boolean(perm?.print),
+    expiresAt: perm?.expiresAt || null,
+    sync: Boolean(perm?.sync),
+    quota: perm?.quota != null ? Number(perm.quota) : null,
+    used: perm?.used != null ? Number(perm.used) : 0
+  }
+}
+
 export const authState = reactive({
   token: readLocal(TOKEN_KEY),
   username: cached?.username || '',
-  perm: {
-    print: Boolean(cached?.perm?.print),
-    expiresAt: cached?.perm?.expiresAt || null,
-    sync: Boolean(cached?.perm?.sync)
-  }
+  plan: cached?.plan || null,
+  perm: permFromServer(cached?.perm)
 })
 
-function saveSession({ token, username, perm }) {
+function saveSession({ token, username, perm, plan }) {
   authState.token = token
   authState.username = username || ''
-  authState.perm = {
-    print: Boolean(perm?.print),
-    expiresAt: perm?.expiresAt || null,
-    sync: Boolean(perm?.sync)
-  }
+  authState.plan = plan || null
+  authState.perm = permFromServer(perm)
   try {
     localStorage.setItem(TOKEN_KEY, token)
-    localStorage.setItem(USER_KEY, JSON.stringify({ username: authState.username, perm: authState.perm }))
+    localStorage.setItem(USER_KEY, JSON.stringify({ username: authState.username, plan: authState.plan, perm: authState.perm }))
   } catch { /* 隐私模式等场景下容忍 */ }
 }
 
 function clearSession() {
   authState.token = ''
   authState.username = ''
-  authState.perm = { print: false, expiresAt: null }
+  authState.plan = null
+  authState.perm = { print: false, expiresAt: null, sync: false, quota: null, used: 0 }
   try {
     localStorage.removeItem(TOKEN_KEY)
     localStorage.removeItem(USER_KEY)
@@ -99,27 +107,43 @@ export async function refreshMe() {
   const r = await apiFetch('/api/auth/me')
   if (r.ok) {
     authState.username = r.username || ''
-    authState.perm = {
-      print: Boolean(r.perm?.print),
-      expiresAt: r.perm?.expiresAt || null,
-      sync: Boolean(r.perm?.sync)
-    }
-    try { localStorage.setItem(USER_KEY, JSON.stringify({ username: authState.username, perm: authState.perm })) } catch { /* 忽略 */ }
+    authState.plan = r.plan || null
+    authState.perm = permFromServer(r.perm)
+    try { localStorage.setItem(USER_KEY, JSON.stringify({ username: authState.username, plan: authState.plan, perm: authState.perm })) } catch { /* 忽略 */ }
   } else if (r.status === 401) {
     clearSession()
   }
   return r
 }
 
-/* perm.print 是否有效（年度会员到期后视为无权限） */
+/* perm.print 是否有效：次数包用户看剩余次数（quota!=null 才按次数判），会员看有效期 */
 export function hasPrintPerm() {
-  const { print, expiresAt } = authState.perm
-  if (!print) return false
-  if (expiresAt) {
-    const t = Date.parse(expiresAt)
+  const perm = authState.perm
+  if (!perm.print) return false
+  if (perm.quota != null) return Number(perm.used || 0) < Number(perm.quota)
+  if (perm.expiresAt) {
+    const t = Date.parse(perm.expiresAt)
     if (Number.isFinite(t) && t <= Date.now()) return false
   }
   return true
+}
+
+/* 剩余打印次数：次数包用户返回数字，其他套餐返回 null（不限次） */
+export function remainingPrints() {
+  const perm = authState.perm
+  if (perm.quota == null) return null
+  return Math.max(0, Number(perm.quota) - Number(perm.used || 0))
+}
+
+/* 打印/导出扣次（服务端记账，幂等由服务端会话保证）：
+ * 成功后用返回值同步本地剩余次数 */
+export async function consumePrint() {
+  const r = await apiFetch('/api/auth/consume-print', { method: 'POST', body: {} })
+  if (r.ok) {
+    if (r.remaining != null) authState.perm.used = Number(authState.perm.quota) - Number(r.remaining)
+    try { localStorage.setItem(USER_KEY, JSON.stringify({ username: authState.username, plan: authState.plan, perm: authState.perm })) } catch { /* 忽略 */ }
+  }
+  return r
 }
 
 /* perm.sync：站长（在线库发布）权限，无过期概念 */
