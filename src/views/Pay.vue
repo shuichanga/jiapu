@@ -10,7 +10,6 @@ const router = useRouter()
 
 /* 套餐数据：优先拉服务端生效价（后台改价即时反映），服务端不可用回退本地默认价 */
 const fallbackPlans = {
-  single: { name: '单次打印授权', price: '9.90', desc: '一次族谱排版任务的打印与 PDF 导出权限' },
   count: { name: '打印次数包', price: '9.90', desc: '不限期，每次打印/导出扣一次' },
   month: { name: '月度会员', price: '12.90', desc: '30 天内不限次排版打印' },
   year: { name: '年度会员', price: '29.90', desc: '一年内不限次排版打印，适合多卷编修' },

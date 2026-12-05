@@ -10,13 +10,6 @@ const router = useRouter()
  * 服务端不可用时回退本地默认价。features 为本地文案，服务端只下发价格/名称/描述。 */
 const fallbackPlans = [
   {
-    id: 'single',
-    name: '单次打印授权',
-    price: '9.90',
-    desc: '一次族谱排版任务的打印与 PDF 导出权限',
-    features: ['四种排版体例 · 两种图谱', 'A4 / 大16开 / 正16开纸型', '单页平装 / 筒子页线装', '浏览器打印导出 PDF']
-  },
-  {
     id: 'count',
     name: '打印次数包',
     price: '9.90',
@@ -151,7 +144,7 @@ function goPay(plan) {
 
 .plan-grid {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(4, 1fr);
   gap: var(--space-6);
 }
 
@@ -252,6 +245,12 @@ function goPay(plan) {
   line-height: 1.5;
   color: #6b7280;
   margin: 0;
+}
+
+@media (max-width: 1024px) {
+  .plan-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
 }
 
 @media (max-width: 768px) {
