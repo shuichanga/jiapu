@@ -43,6 +43,12 @@ const routes = [
     meta: { title: '订单支付' }
   },
   {
+    path: '/pay/result',
+    name: 'PayResult',
+    component: () => import('./views/PayResult.vue'),
+    meta: { title: '支付结果' }
+  },
+  {
     path: '/login',
     name: 'Login',
     component: () => import('./views/Login.vue'),

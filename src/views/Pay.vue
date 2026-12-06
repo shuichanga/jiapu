@@ -1,9 +1,9 @@
 <script setup>
-import { computed, ref, onMounted } from 'vue'
+import { computed, onUnmounted, ref, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { env } from '../utils/siteConfig'
-import { authState } from '../utils/auth'
+import { authState, refreshMe } from '../utils/auth'
 
 const route = useRoute()
 const router = useRouter()
@@ -82,20 +82,70 @@ async function submitPay() {
       ElMessage.error(data.message || '下单失败，请稍后重试')
       return
     }
-    /* pageExec 返回的是 HTML 表单字符串，必须渲染并自动提交，禁止 URL 跳转 */
+    /* pageExec 返回的是 HTML 表单字符串，必须渲染并自动提交，禁止 URL 跳转。
+     * 新标签打开支付宝收银台：原页面保留并轮询查单，不依赖回跳也能闭环 */
     const container = document.createElement('div')
     container.innerHTML = data.paymentHtml
-    container.style.cssText = 'position:fixed;top:0;left:0;width:100%;height:100%;z-index:9999;background:#fff'
+    container.style.cssText = 'display:none'
     document.body.appendChild(container)
     const form = container.querySelector('form')
-    if (form) form.submit()
-    else ElMessage.error('支付表单异常，请稍后重试')
+    if (form) {
+      form.target = '_blank'
+      form.submit()
+      cashierForm = form
+      startPolling(data.outTradeNo)
+    } else {
+      ElMessage.error('支付表单异常，请稍后重试')
+    }
   } catch (e) {
     ElMessage.error('网络异常，请稍后重试')
   } finally {
     submitting.value = false
   }
 }
+
+/* ===== 支付结果轮询（原页面确认，配合收银台同步回跳双保险） ===== */
+const payState = ref('idle') // idle | waiting | paid | timeout
+let pollTimer = null
+let pollDeadline = 0
+let cashierForm = null
+
+function stopPolling() {
+  if (pollTimer) { clearInterval(pollTimer); pollTimer = null }
+}
+
+function startPolling(outTradeNo) {
+  stopPolling()
+  payState.value = 'waiting'
+  pollDeadline = Date.now() + 10 * 60 * 1000
+  pollTimer = setInterval(async () => {
+    try {
+      const res = await fetch(`${env.apiBase}/api/pay/orders/${encodeURIComponent(outTradeNo)}`)
+      const data = await res.json()
+      if (data.status === 'PAID') {
+        stopPolling()
+        payState.value = 'paid'
+        /* 支付回调可能晚于轮询命中：再刷一次会话拿最新权限 */
+        if (authState.token) refreshMe().catch(() => {})
+        return
+      }
+      if (data.status === 'CLOSED') {
+        stopPolling()
+        payState.value = 'idle'
+        ElMessage.info('订单已关闭，如需购买请重新下单')
+        return
+      }
+    } catch { /* 网络抖动继续轮询 */ }
+    if (Date.now() > pollDeadline) { stopPolling(); payState.value = 'timeout' }
+  }, 3000)
+}
+
+function reopenCashier() {
+  if (cashierForm) cashierForm.submit()
+  else router.push('/pricing')
+}
+
+onUnmounted(stopPolling)
 </script>
 
 <template>
@@ -148,6 +198,30 @@ async function submitPay() {
           </el-button>
         </div>
       </footer>
+
+      <section v-if="payState !== 'idle'" class="pay-status" :class="payState">
+        <template v-if="payState === 'waiting'">
+          <p>已在新窗口打开支付宝收银台，完成支付后本页会自动确认结果。</p>
+          <div class="action-buttons">
+            <el-button size="small" @click="reopenCashier">重新打开支付页</el-button>
+            <el-button size="small" @click="backToPricing">返回定价页</el-button>
+          </div>
+        </template>
+        <template v-else-if="payState === 'paid'">
+          <p class="status-paid">支付成功，打印权限已开通。</p>
+          <div class="action-buttons">
+            <el-button size="small" type="primary" @click="router.push('/print')">去排版打印</el-button>
+            <el-button size="small" @click="router.push('/account')">查看用户中心</el-button>
+          </div>
+        </template>
+        <template v-else>
+          <p>确认超时：若已完成支付，请前往用户中心查看权限；未支付可重新打开支付页。</p>
+          <div class="action-buttons">
+            <el-button size="small" @click="reopenCashier">重新打开支付页</el-button>
+            <el-button size="small" type="primary" @click="router.push('/account')">前往用户中心</el-button>
+          </div>
+        </template>
+      </section>
     </section>
   </main>
 </template>
@@ -308,5 +382,28 @@ async function submitPay() {
 
 .pay-button {
   min-width: 200px;
+}
+
+.pay-status {
+  margin-top: var(--space-6);
+  border: 1px solid var(--color-border, #e5e7eb);
+  border-radius: 8px;
+  background: #f8f9fa;
+  padding: var(--space-4) var(--space-5);
+  font-size: 14px;
+  color: #374151;
+}
+
+.pay-status p {
+  margin: 0 0 var(--space-3);
+}
+
+.pay-status .action-buttons {
+  justify-content: flex-end;
+}
+
+.pay-status .status-paid {
+  color: #16a34a;
+  font-weight: 600;
 }
 </style>

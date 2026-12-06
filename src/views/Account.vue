@@ -10,17 +10,28 @@ const { state } = inject('store')
 
 onMounted(() => { if (authState.token) refreshMe().catch(() => {}) })
 
-const printText = computed(() => {
+const PLAN_NAMES = {
+  count: '打印次数包',
+  month: '月度会员',
+  year: '年度会员',
+  forever: '永久授权'
+}
+
+/* 显示口径：打印权限只显示 有/无；套餐单独一行；有效期按套餐——
+ * 次数包只显示剩余次数（不显示时间），月度/年度显示到期日期，永久显示"永久" */
+const printText = computed(() => authState.perm.print ? '有' : '无')
+const planText = computed(() => PLAN_NAMES[authState.plan] || '—')
+const validityText = computed(() => {
   const perm = authState.perm
+  if (!perm.print) return '—'
   if (perm.quota != null) {
     const remaining = Math.max(0, Number(perm.quota) - Number(perm.used || 0))
-    return remaining > 0 ? `已开通（剩余 ${remaining}/${perm.quota} 次）` : `次数已用完（${perm.used}/${perm.quota}）`
+    return `剩余 ${remaining}/${perm.quota} 次`
   }
-  if (!hasPrintPerm()) return '未开通'
-  if (!perm.expiresAt) return '已开通（永久）'
-  return '已开通（至 ' + perm.expiresAt.slice(0, 10) + '）'
+  if (perm.expiresAt) return '至 ' + perm.expiresAt.slice(0, 10)
+  return '永久'
 })
-const syncText = computed(() => authState.perm.sync ? '有（站长）' : '无')
+const syncText = computed(() => authState.perm.sync ? '有' : '无')
 const dbText = computed(() => state.readOnly ? '在线库（只读）' : state.dbLoaded ? '本地库' : '未打开')
 
 async function handleLogout() {
@@ -48,7 +59,15 @@ async function handleLogout() {
             </div>
             <div class="perm-row">
               <dt>打印权限</dt>
-              <dd :class="{ 'perm-on': hasPrintPerm() }">{{ printText }}</dd>
+              <dd :class="{ 'perm-on': authState.perm.print }">{{ printText }}</dd>
+            </div>
+            <div class="perm-row">
+              <dt>当前套餐</dt>
+              <dd>{{ planText }}</dd>
+            </div>
+            <div class="perm-row">
+              <dt>有效期</dt>
+              <dd>{{ validityText }}</dd>
             </div>
             <div class="perm-row">
               <dt>在线库发布</dt>
