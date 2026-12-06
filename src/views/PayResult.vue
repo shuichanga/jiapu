@@ -9,7 +9,13 @@ import { authState, refreshMe } from '../utils/auth'
 const route = useRoute()
 const router = useRouter()
 
-const outTradeNo = computed(() => String(route.query.out_trade_no || '').replace(/[^A-Za-z0-9]/g, ''))
+/* 支付宝回跳会在 returnUrl 后追加自己的参数，out_trade_no 会出现两次 →
+ * vue-router 解析成数组。必须取第一个值，否则 String(数组) 会拼出双倍订单号 */
+const outTradeNo = computed(() => {
+  const raw = route.query.out_trade_no
+  const first = Array.isArray(raw) ? String(raw[0] ?? '') : String(raw ?? '')
+  return first.replace(/[^A-Za-z0-9]/g, '')
+})
 const status = ref('checking') // checking | paid | pending | timeout | invalid
 let timer = null
 let times = 0
