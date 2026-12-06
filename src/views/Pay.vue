@@ -75,7 +75,7 @@ async function submitPay() {
         'Content-Type': 'application/json',
         'Authorization': 'Bearer ' + authState.token
       },
-      body: JSON.stringify({ planId: planId.value })
+      body: JSON.stringify({ planId: planId.value, siteOrigin: window.location.origin })
     })
     const data = await res.json()
     if (!res.ok) {
