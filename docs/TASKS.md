@@ -107,7 +107,33 @@ engineAdapter 零导入纯函数，label/note 渲染时实时计算不进库，�
 
 教训记录：子女关系双轨（parent_child + persons.father_id/mother_id），写改挂类操作必须「预检→确认→删旧→写新→同步字段→刷树」全链路；树节点对象是缓存，进编辑器前必须 getPerson 取最新。
 
+## 当前任务线 4：吊线图（世系图页重写为自研吊线图，已完成待推送）
+
+设计文档：`docs/吊线图前端复刻方案.md`。用户拍板：世系图页只留吊线图（宝塔式/平行式移除）、页面/菜单/路由更名「吊线图」、全量渲染、按前端 UI 风格适配；**不拷贝引擎源码**（红线），参照算法自研 + 口径复用 engineAdapter。
+
+| 项 | 内容 | 状态 |
+|----|------|------|
+| D1 | FamilyChart.vue 重写：tidy 布局（世代纵向、兄弟横向）+ 珠/线渲染 + wheel 缩放/拖拽/fit；db.js 加 getAllParentChild | 已验收 |
+| D2 | 数据源切换 engineDataFromDb（口径零漂移：label/note/长幼序/出继挂嗣父）；配偶珠、出继朱签、殇括注、note 悬停 | 已验收 |
+| D3 | 点击珠弹人员卡（主珠+配偶珠均可点）、hover 高亮父子线、更名「吊线图」（App.vue×2/router/FamilyChart） | 已验收 |
+| D4 | 引擎挂轴口径对齐：连线「父底中出→行距中点横串→子顶中入」+ 墨点、同代顶对齐、行首世代签（中文数字）、纸色系 --dx-paper/--dx-ink/--dx-rule/--dx-zhu | 已验收 |
+| D5 | 交互迭代（用户拍板）：配偶珠回归**主珠右侧挂 + 虚线框**（不用引擎垂下式，组宽计入 tidy）；人员小弹窗弹**树外空白角**（左上优先→右上→底部居中，不贴珠不固定遮一角） | 已验收 |
+
+改动（2026-12-07）：
+- src/components/FamilyChart.vue：全量重写（ECharts 移除，主 bundle 2209KB→1176KB；Statistics 页仍用 echarts，依赖保留）
+- src/views/Chart.vue：刷新链路改 chartRef.reload()（原 resize 触发已失效）
+- src/utils/db.js：新增 getAllParentChild()（全量关系一次取数）
+- src/App.vue / src/router.js：菜单与 meta 更名「吊线图」
+
+关键教训（重要，勿重蹈）：
+1. **Vue scoped 样式不命中 body 下动态探针 DOM**——measure 探针在 document.body 下建珠，无 data-v 属性，scoped 类样式不生效，量出无样式尺寸（小一半）导致珠交叠/fit 崩坏。修复：珠体样式（dx-*）拆到**非 scoped 全局 style 块** + 探针照引擎套 1200px 固定容器。
+2. 引擎挂轴（diaoxian.js dxLayoutHang）关键口径已对齐并落码：连线三段式+墨点、同代顶对齐（行内居中会让有配偶者被抬升）、世代签签列让位 TAG_W=64、出继/兼祧朱色侧签（虚线退役）。
+3. 数据层直接复用 engineDataFromDb（includeDaughters:true），禁止在吊线图内重推 label/长幼序；shang 从 getAllPersons 补读（engineAdapter 输出不加字段，保 validate 契约）。
+4. roots 数组元素是 id（字符串），遍历勿用 r.id（曾致 undefined 混入树遍历）。
+
 ## 历史已完成（保留 1 周内）
 
-- 2026-12-07 ui1：PersonEditor 分组折叠重构（见上方改动清单，已验收）
+- 2026-12-07 任务线3 唯一父母约束（9daf326 用户手动推送成功）
+- 2026-12-07 任务线2 前端 UI 改进批次 1（d3cd5f4 已推送）
+- 2026-12-07 任务线1 前端 UI 重构 + 谱牒字段补全（6230c51 已推送）
 - 2026-12-07 之前：登录/付费/打印拦截链路（auth.js、Login、Pay、PrintExport、CORS）；女儿称谓（长女/次女/三女，jiapu 2ad9042 已推送）

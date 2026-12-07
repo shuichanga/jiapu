@@ -2,10 +2,11 @@
   <div class="chart-page">
     <FamilyChart
       v-if="state.dbLoaded"
+      ref="chartRef"
       @open-db="handleOpenDb"
       @refresh="handleRefresh"
     />
-    
+
     <el-empty v-else description="请先打开数据库" :image-size="200">
       <el-button type="primary" @click="handleOpenDb">打开数据库</el-button>
     </el-empty>
@@ -13,13 +14,14 @@
 </template>
 
 <script setup>
-import { inject } from 'vue'
+import { ref, inject } from 'vue'
 import { ElMessage } from 'element-plus'
 import FamilyChart from '../components/FamilyChart.vue'
 import { GenealogyDB } from '../utils/db'
 
 // 从全局状态获取数据库状态
 const { state, actions } = inject('store')
+const chartRef = ref(null)
 
 // 打开数据库
 const handleOpenDb = async () => {
@@ -27,13 +29,13 @@ const handleOpenDb = async () => {
   if (success) {
     actions.setDbLoaded(true)
     ElMessage.success('数据库加载成功')
+    chartRef.value?.reload()
   }
 }
 
 // 刷新
 const handleRefresh = () => {
-  // 触发重新加载
-  window.dispatchEvent(new Event('resize'))
+  chartRef.value?.reload()
 }
 </script>
 

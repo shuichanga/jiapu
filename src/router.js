@@ -22,7 +22,7 @@ const routes = [
     path: '/chart',
     name: 'Chart',
     component: Chart,
-    meta: { title: '世系图' }
+    meta: { title: '吊线图' }
   },
   {
     path: '/print',

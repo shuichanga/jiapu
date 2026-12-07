@@ -603,6 +603,17 @@ export const GenealogyDB = {
     return persons
   },
 
+  // 查询全部亲子关系（吊线图等全量视图一次取数用）
+  getAllParentChild() {
+    const stmt = db.prepare('SELECT parent_id, child_id, sort_order, relation_type FROM parent_child ORDER BY parent_id, sort_order, rowid')
+    const rows = []
+    while (stmt.step()) {
+      rows.push(stmt.getAsObject())
+    }
+    stmt.free()
+    return rows
+  },
+
   // ========== 婚姻关系操作 ==========
   
   // 添加婚姻

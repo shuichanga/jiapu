@@ -1,19 +1,15 @@
 <template>
   <div class="family-chart">
     <div class="chart-header">
-      <h3 class="section-title">世系图</h3>
+      <h3 class="section-title">吊线图</h3>
       <div class="chart-controls">
-        <el-radio-group v-model="chartType" @change="switchChartType">
-          <el-radio-button label="宝塔式"></el-radio-button>
-          <el-radio-button label="平行式"></el-radio-button>
-        </el-radio-group>
         <el-button size="small" @click="zoomIn">
           <el-icon><Plus /></el-icon>
         </el-button>
         <el-button size="small" @click="zoomOut">
           <el-icon><Minus /></el-icon>
         </el-button>
-        <el-button size="small" @click="resetZoom">重置</el-button>
+        <el-button size="small" @click="fitView">重置</el-button>
         <el-button type="primary" size="small" @click="$emit('open-db')">
           <el-icon><FolderOpened /></el-icon>
           打开数据库
@@ -24,315 +20,540 @@
         </el-button>
       </div>
     </div>
-    
-    <div ref="chartRef" class="chart-container"></div>
+
+    <!-- 吊线图视口：垂珠竖折线（引擎挂轴图式）：始祖在上、后代向下、兄弟横串、配偶珠垂挂夫珠正下方 -->
+    <div
+      ref="viewportRef"
+      class="chart-viewport"
+      @wheel.prevent="onWheel"
+      @mousedown="onMouseDown"
+      @mousemove="onMouseMove"
+      @mouseup="onMouseUp"
+      @mouseleave="onMouseUp"
+    >
+      <div v-if="!hasData" class="chart-empty">{{ emptyReason || '请先打开数据库' }}</div>
+      <div v-else class="dx-world" :style="worldStyle">
+        <svg class="dx-lines" :width="worldW" :height="worldH" aria-hidden="true">
+          <path v-for="(l, i) in lines" :key="'e' + i" :d="l.d" class="dx-edge" />
+          <circle v-for="(d, i) in dots" :key="'c' + i" :cx="d.x" :cy="d.y" r="1.6" class="dx-dot" />
+        </svg>
+        <!-- 世代签（行首横签，同引擎挂轴） -->
+        <div v-for="t in tags" :key="t.g" class="dx-tag" :style="{ top: t.y + 'px' }">
+          <span>{{ t.label }}</span>
+        </div>
+        <div
+          v-for="n in pearls"
+          :key="n.id"
+          class="dx-group"
+          :style="{ left: n.x + 'px', top: n.y + 'px' }"
+          @mouseenter="hoverId = n.id"
+          @mouseleave="hoverId = null"
+          @click="openCard(n.id)"
+        >
+          <div class="dx-pearl" :class="{ 'is-root': n.isRoot, 'is-hover': hoverId === n.id }" :title="n.note">
+            <div class="dx-n">{{ n.name }}</div>
+            <div v-if="n.z" class="dx-z">{{ n.z }}</div>
+            <div v-if="n.shang" class="dx-shang">殇</div>
+            <div v-if="n.ji" class="dx-ji">{{ n.ji }}</div>
+          </div>
+          <!-- 配偶珠：挂夫珠正下方居中，串在垂线上（引擎挂轴垂珠正统） -->
+          <div
+            v-for="(sp, i) in n.sps"
+            :key="i"
+            class="dx-pearl is-sp"
+            :style="{ left: sp.dx + 'px', top: sp.dy + 'px' }"
+            @mouseenter="hoverId = sp.id"
+            @mouseleave="hoverId = null"
+            @click.stop="openCard(sp.id)"
+          >
+            <div class="dx-n">{{ sp.name }}</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 人员轻量小弹窗：弹在树外侧空白角（左上优先，自动避让珠线） -->
+      <aside v-if="cardMeta && cardPos" class="dx-card" :style="cardPos">
+        <header class="dx-card-head">
+          <h4 class="dx-card-name">{{ cardMeta.name }}</h4>
+          <span v-if="cardMeta.z" class="dx-card-z">{{ cardMeta.z }}</span>
+          <button class="dx-card-close" type="button" aria-label="关闭" @click="cardId = null">×</button>
+        </header>
+        <p class="dx-card-meta">
+          {{ cardMeta.label || '—' }}
+          <template v-if="cardMeta.gen"> · 第 {{ cardMeta.gen }} 世</template>
+          <template v-if="cardMeta.shang"> · 殇</template>
+        </p>
+        <p v-if="cardMeta.born || cardMeta.died" class="dx-card-life">
+          {{ cardMeta.born || '?' }} ～ {{ cardMeta.died || '?' }}
+        </p>
+        <p v-if="cardMeta.note" class="dx-card-note">{{ cardMeta.note }}</p>
+        <el-button size="small" type="primary" @click="gotoPerson">在族谱中查看</el-button>
+      </aside>
+    </div>
   </div>
 </template>
 
 <script setup>
-import { ref, onMounted, watch } from 'vue'
-import * as echarts from 'echarts'
+import { ref, computed, inject, onMounted, nextTick } from 'vue'
+import { useRouter } from 'vue-router'
 import { Plus, Minus, FolderOpened, Refresh } from '@element-plus/icons-vue'
 import { GenealogyDB } from '../utils/db'
-
-const chartRef = ref(null)
-let chart = null
-const chartType = ref('宝塔式')
+import { engineDataFromDb } from '../utils/engineAdapter'
 
 const emit = defineEmits(['open-db', 'refresh'])
 
-// 初始化图表
-const initChart = () => {
-  if (!chartRef.value) return
-  
-  chart = echarts.init(chartRef.value)
-  loadData()
-  
-  // 启用滚轮缩放和鼠标拖拽
-  chart.on('wheel', handleWheelZoom)
-  
-  // 启用鼠标拖拽
-  chart.getZr().on('mousedown', handleMouseDown)
-  chart.getZr().on('mousemove', handleMouseMove)
-  chart.getZr().on('mouseup', handleMouseUp)
-  chart.getZr().on('mouseout', handleMouseUp)
-  
-  window.addEventListener('resize', handleResize)
-}
+/* ============ 吊线图：数据口径复用 engineAdapter（零漂移），版式对齐引擎挂轴（diaoxian.js dxLayoutHang） ============
+ * - 珠面：名（竖排）+ 字 + 殇括注 + 出继/兼祧朱色侧签（虚线退役，古法注记统一）
+ * - 配偶珠挂夫珠正下方居中、竖向堆叠（SPGAP=4），不占横向 tidy 宽度，占世代向高度（genH）
+ * - 连线（垂珠式竖向）：父底中出线 → 行距中点横串 → 子顶中入线；出入线墨点；线层在珠下层
+ * - 同代珠顶对齐（行内居中会让有配偶珠的人被抬升，引擎 TA 17:45 口径）
+ * - 行首世代签列（TAG_W=64）让位 */
 
-// 鼠标滚轮缩放
-const handleWheelZoom = (event) => {
-  event.preventDefault()
-  const option = chart.getOption()
-  const currentZoom = option.series[0].zoom || 1
-  // 调整缩放灵敏度，使操作更加平滑
-  const delta = event.deltaY > 0 ? -0.05 : 0.05
-  const newZoom = Math.max(0.3, Math.min(4, currentZoom + delta))
-  
-  chart.setOption({
-    series: [{ zoom: newZoom }]
-  })
-}
+const viewportRef = ref(null)
+const hasData = ref(false)
+const emptyReason = ref('')
+const pearls = ref([])
+const lines = ref([])
+const dots = ref([])
+const tags = ref([])
+const worldW = ref(0)
+const worldH = ref(0)
 
-// 切换图表类型
-const switchChartType = () => {
-  // 销毁旧图表
-  if (chart) {
-    chart.dispose()
+const scale = ref(1)
+const tx = ref(0)
+const ty = ref(0)
+
+/* 交互状态：hover 高亮父子线；点击珠（含配偶珠）弹人员卡 */
+const hoverId = ref(null)
+const cardId = ref(null)
+const chartTree = ref(null)
+const cardMeta = computed(() => {
+  const t = chartTree.value
+  if (!t || !cardId.value || !t.people[cardId.value]) return null
+  const p = t.people[cardId.value]
+  return {
+    name: p.name || '',
+    z: p.z || '',
+    label: p.label || '',
+    gen: p.gen || '',
+    born: p.born || '',
+    died: p.died || '',
+    note: p.note || '',
+    shang: t.shangSet.has(cardId.value)
   }
-  // 重新初始化图表
-  initChart()
+})
+/* 小弹窗位置：弹在树外侧空白角（屏幕坐标）——左上优先（树 fit 居中后左上通常空），放不下换右上，再不行底部居中 */
+const cardPos = computed(() => {
+  if (!viewportRef.value || !pearls.value.length) return null
+  const vw = viewportRef.value.clientWidth
+  const vh = viewportRef.value.clientHeight
+  const CW = 212
+  const CARD_H = 170
+  let minX = Infinity
+  let maxX = -Infinity
+  pearls.value.forEach(n => {
+    const w = n.mainW + (n.ji ? 14 : 0) + n.sps.length * 40
+    minX = Math.min(minX, n.x)
+    maxX = Math.max(maxX, n.x + w)
+  })
+  const sxMin = minX * scale.value + tx.value
+  const sxMax = maxX * scale.value + tx.value
+  if (sxMin > CW + 16) return { left: '12px', top: '12px' }
+  if (sxMax < vw - CW - 16) return { left: vw - CW - 12 + 'px', top: '12px' }
+  return { left: Math.max(12, (vw - CW) / 2) + 'px', top: Math.max(12, vh - CARD_H - 12) + 'px' }
+})
+const { actions } = inject('store')
+const router = useRouter()
+
+function openCard(id) {
+  if (dragMoved) return
+  cardId.value = id
 }
 
-// 鼠标拖拽相关变量
-let isDragging = false
+function gotoPerson() {
+  const p = GenealogyDB.getPerson(cardId.value)
+  if (p) {
+    actions.setSelectedPerson(p)
+    router.push('/management')
+    cardId.value = null
+  }
+}
+
+const GAP_X = 22        /* 兄弟叶距（横向，引擎 GAP_X） */
+const ROWGAP = 34       /* 世代行距（纵向，引擎 ROWGAP） */
+const ROOTGAP = 48      /* 多根横向间距 */
+const SPGAP = 8         /* 主珠与配偶珠 / 配偶珠间距 */
+const TAG_W = 64        /* 行首世代签列宽 */
+const TAG_GAP = 8
+const INSET = TAG_W + TAG_GAP
+const PAD = 24          /* 画布内边距 */
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
+}
+
+/* 世代中文数字（一世…五十世） */
+function genCN(n) {
+  const d = ['零', '一', '二', '三', '四', '五', '六', '七', '八', '九']
+  if (n <= 0) return String(n) + '世'
+  if (n <= 10) return ['', '一', '二', '三', '四', '五', '六', '七', '八', '九', '十'][n] + '世'
+  if (n < 20) return '十' + (n % 10 ? d[n % 10] : '') + '世'
+  return d[Math.floor(n / 10)] + '十' + (n % 10 ? d[n % 10] : '') + '世'
+}
+
+/* ---- 数据建树（engineAdapter 输出） ---- */
+function buildTree() {
+  const { people, order } = engineDataFromDb(GenealogyDB.getDb(), { includeDaughters: true })
+  /* 殇标记：engineAdapter 不加输出字段（validate 契约），此处从库中补读 */
+  const shangSet = new Set()
+  try {
+    GenealogyDB.getAllPersons().forEach(p => { if (p.shang) shangSet.add(p.id) })
+  } catch (e) { /* 殇标记读取失败不影响渲染 */ }
+  const isSp = id => {
+    const l = people[id] && people[id].label
+    return l === '配' || (typeof l === 'string' && l.endsWith('配')) || ['侧室', '副室', '妾'].includes(l)
+  }
+  const childrenMap = {}
+  Object.keys(people).forEach(id => {
+    (people[id].zi || []).forEach(c => {
+      if (people[c]) (childrenMap[id] = childrenMap[id] || []).push(c)
+    })
+  })
+  /* 根：无父且非配偶（同引擎 dxRoot 口径，支持多根并列） */
+  const roots = order.filter(id => !people[id].fu && !isSp(id) && people[id].name)
+  return { people, order, childrenMap, roots, shangSet, isSp }
+}
+
+/* ---- 珠尺寸实测（隐藏 probe，照引擎 dxCollect：固定宽容器 + 珠真实样式环境） ----
+ * 注意：珠体样式必须为全局（非 scoped），否则 probe 内动态 DOM 无 data-v 属性、
+ * 量出的是无样式尺寸，与真实渲染尺寸不符导致珠重叠 */
+function measure(tree, orderIds) {
+  const { people, shangSet } = tree
+  const mb = document.createElement('div')
+  mb.style.cssText = 'position:absolute;left:-99999px;top:0;visibility:hidden;pointer-events:none;'
+  mb.innerHTML = '<div class="dx-frame" style="position:static;width:1200px;height:900px"></div>'
+  const probe = mb.firstElementChild
+  const els = {}
+  orderIds.forEach(id => {
+    const p = people[id]
+    const el = document.createElement('div')
+    el.className = 'dx-pearl'
+    /* 出继/兼祧朱签为 absolute 侧挂，不进探针（引擎同律：几何零变化） */
+    el.innerHTML = `<div class="dx-n">${escapeHtml(p.name || '')}</div>` +
+      (p.z ? `<div class="dx-z">${escapeHtml(p.z)}</div>` : '') +
+      (shangSet.has(id) ? '<div class="dx-shang">殇</div>' : '')
+    probe.appendChild(el)
+    els[id] = el
+  })
+  const spEls = {}
+  orderIds.forEach(id => {
+    const sps = (people[id].pei || []).filter(x => people[x])
+    spEls[id] = sps.map(x => {
+      const el = document.createElement('div')
+      el.className = 'dx-pearl is-sp'
+      el.innerHTML = `<div class="dx-n">${escapeHtml(people[x].name || '')}</div>`
+      probe.appendChild(el)
+      return { el, name: people[x].name || '', id: x }
+    })
+  })
+  document.body.appendChild(mb)
+  const size = {}
+  orderIds.forEach(id => {
+    const r = els[id].getBoundingClientRect()
+    const mainW = Math.ceil(r.width)
+    const mainH = Math.ceil(r.height)
+    const hs = []
+    const ws = []
+    spEls[id].forEach(item => {
+      const sr = item.el.getBoundingClientRect()
+      ws.push(Math.ceil(sr.width))
+      hs.push(Math.ceil(sr.height))
+    })
+    const spW = ws.length ? Math.max(...ws) : 0
+    /* 配偶珠（前端拍板口径）：挂主珠右侧横排、虚线框，占横向 tidy 宽度（不与兄弟珠冲突） */
+    let dx = mainW + SPGAP
+    const sps = []
+    spEls[id].forEach((item, i) => {
+      sps.push({ id: item.id, name: item.name, dx, dy: Math.max(0, Math.floor((mainH - hs[i]) / 2)) })
+      dx += ws[i] + SPGAP
+    })
+    const groupW = dx > mainW ? dx - SPGAP : mainW
+    size[id] = {
+      mainW, mainH,
+      spW,
+      groupW,
+      groupH: Math.max(mainH, spW ? Math.max(...hs) : 0),
+      sps
+    }
+  })
+  mb.remove()
+  return size
+}
+
+/* ---- 布局：纵向世代行 + 横向 tidy（挂轴图式：始祖在上、后代向下、兄弟横排、同代顶对齐） ---- */
+function layout(tree) {
+  const { people, order, childrenMap, roots } = tree
+  const pearlsOut = []
+  const linesOut = []
+  const dotsOut = []
+  const visited = {}
+
+  const orderIds = []
+  roots.forEach(r => {
+    (function dfs(id) {
+      if (visited[id]) return
+      visited[id] = true
+      orderIds.push(id)
+      ;(childrenMap[id] || []).forEach(dfs)
+    })(r)  /* roots 是 id 数组 */
+  })
+  if (!orderIds.length) return { pearlsOut, linesOut, dotsOut, tags: [], worldW: 0, worldH: 0, count: 0 }
+
+  const size = measure(tree, orderIds)
+
+  /* 世代行：行高 = 行内最高珠组（主珠/配偶珠取大者）；同代珠顶对齐 */
+  const minGen = orderIds.reduce((m, id) => Math.min(m, +people[id].gen || 1), Infinity)
+  const rowMaxH = {}
+  const rowMaxPearlH = {}
+  orderIds.forEach(id => {
+    const g = (+people[id].gen || 1) - minGen
+    rowMaxH[g] = Math.max(rowMaxH[g] || 0, size[id].groupH)
+    rowMaxPearlH[g] = Math.max(rowMaxPearlH[g] || 0, size[id].mainH)
+  })
+  const rowY = {}
+  let ry = 0
+  const maxRow = Math.max(...Object.keys(rowMaxH).map(Number))
+  for (let g = 0; g <= maxRow; g++) {
+    rowY[g] = ry
+    ry += (rowMaxH[g] || 0) + ROWGAP
+  }
+
+  /* 横向 tidy 递推（宽度用珠组宽，配偶侧挂计入——不与兄弟珠冲突）：主珠水平居中于子跨 */
+  let cursorX = INSET
+  const pos = {}
+  let maxY = 0
+  let maxRight = INSET
+
+  roots.forEach(root => {
+    const place = (id, gen) => {
+      const kids = childrenMap[id] || []
+      const s = size[id]
+      const enterX = cursorX
+      let left = null
+      let right = null
+      let lastW = 0
+      kids.forEach(c => {
+        const cx = place(c, gen + 1)
+        if (left === null || cx < left) left = cx
+        right = cx
+        lastW = size[c].groupW
+      })
+      let x0
+      if (!kids.length) {
+        x0 = enterX
+        cursorX = enterX + s.groupW + GAP_X
+      } else {
+        const kidsSubW = right + lastW - left
+        x0 = left + (kidsSubW - s.mainW) / 2
+        if (x0 < enterX) x0 = enterX
+        cursorX = Math.max(right + lastW + GAP_X, x0 + s.groupW + GAP_X)
+      }
+      const y = rowY[gen]
+      pos[id] = { x: x0, y }
+      maxY = Math.max(maxY, y + s.groupH)
+      maxRight = Math.max(maxRight, x0 + s.groupW)
+      return x0
+    }
+    place(root, (+people[root].gen || 1) - minGen)
+    cursorX += ROOTGAP
+  })
+
+  /* 连线（垂珠式竖向，引擎 dxLayoutHang 口径）：父底中出线→行距中点横串→子顶中入线；出入线墨点 */
+  const bxOf = id => pos[id].x + size[id].mainW / 2
+  orderIds.forEach(id => {
+    const p = byMeta(tree, id)
+    const s = size[id]
+    pearlsOut.push({
+      id,
+      x: pos[id].x,
+      y: pos[id].y,
+      name: p.name || '',
+      z: p.z || '',
+      shang: tree.shangSet.has(id),
+      ji: (p.bf ? '出继' : '') + (p.jt ? '兼祧' : ''),
+      note: p.note || '',
+      label: p.label || '',
+      gen: p.gen || '',
+      born: p.born || '',
+      died: p.died || '',
+      isRoot: roots.indexOf(id) !== -1,
+      mainW: s.mainW,
+      mainH: s.mainH,
+      sps: s.sps
+    })
+    const zs = childrenMap[id] || []
+    if (!zs.length) return
+    const kidGen = (+people[zs[0]].gen || 1) - minGen
+    const mid = rowY[kidGen] - ROWGAP / 2
+    const bx = bxOf(id)
+    linesOut.push({ d: `M ${bx} ${pos[id].y + s.mainH} V ${mid}` })
+    dotsOut.push({ x: bx, y: pos[id].y + s.mainH })
+    const xs = zs.map(bxOf).sort((a, b) => a - b)
+    if (xs.length > 1) linesOut.push({ d: `M ${xs[0]} ${mid} H ${xs[xs.length - 1]}` })
+    zs.forEach(c => {
+      linesOut.push({ d: `M ${bxOf(c)} ${mid} V ${pos[c].y}` })
+      dotsOut.push({ x: bxOf(c), y: pos[c].y })
+    })
+  })
+
+  /* 行首世代签 */
+  const tagsOut = []
+  for (let g = 0; g <= maxRow; g++) {
+    tagsOut.push({ g, y: rowY[g] + rowMaxPearlH[g] / 2, label: genCN(g + minGen) })
+  }
+
+  return {
+    pearlsOut,
+    linesOut,
+    dotsOut,
+    tags: tagsOut,
+    worldW: maxRight + PAD,
+    worldH: maxY + PAD,
+    count: orderIds.length
+  }
+}
+
+function byMeta(tree, id) {
+  return tree.people[id] || {}
+}
+
+/* ---- 加载渲染 ---- */
+async function renderChart() {
+  try {
+    await renderChartInner()
+  } catch (e) {
+    console.error('[吊线图] 渲染失败:', e)
+    emptyReason.value = '渲染失败：' + (e && e.message ? e.message : String(e))
+    hasData.value = false
+  }
+}
+
+async function renderChartInner() {
+  let tree = null
+  try {
+    tree = buildTree()
+  } catch (e) {
+    console.error('[吊线图] 数据构建失败:', e)
+    emptyReason.value = '数据构建失败：' + (e && e.message ? e.message : String(e))
+    hasData.value = false
+    return
+  }
+  if (!tree.roots.length) {
+    console.warn('[吊线图] 无可用根节点。people 数:', Object.keys(tree.people).length, 'order 数:', tree.order.length)
+    emptyReason.value = '当前库中暂无男丁世系'
+    hasData.value = false
+    pearls.value = []
+    lines.value = []
+    dots.value = []
+    tags.value = []
+    return
+  }
+  const { pearlsOut, linesOut, dotsOut, tags: tagsOut, worldW: w, worldH: h, count } = layout(tree)
+  chartTree.value = tree
+  pearls.value = pearlsOut
+  lines.value = linesOut
+  dots.value = dotsOut
+  tags.value = tagsOut
+  worldW.value = w
+  worldH.value = h
+  hasData.value = count > 0
+  await nextTick()
+  fitView()
+  /* 字体加载/布局稳定后二次校准居中 */
+  requestAnimationFrame(() => fitView())
+}
+
+/* ---- 视图交互：wheel 缩放（围绕指针）+ 拖拽平移 ---- */
+function onWheel(e) {
+  const rect = viewportRef.value.getBoundingClientRect()
+  const mx = e.clientX - rect.left
+  const my = e.clientY - rect.top
+  const k = e.deltaY < 0 ? 1.1 : 0.9
+  applyZoom(k, mx, my)
+}
+
+function applyZoom(k, mx, my) {
+  const s0 = scale.value
+  const s1 = Math.min(3, Math.max(0.15, s0 * k))
+  if (s1 === s0) return
+  tx.value = mx - ((mx - tx.value) * s1) / s0
+  ty.value = my - ((my - ty.value) * s1) / s0
+  scale.value = s1
+}
+
+function zoomIn() {
+  const rect = viewportRef.value.getBoundingClientRect()
+  applyZoom(1.15, rect.width / 2, rect.height / 2)
+}
+
+function zoomOut() {
+  const rect = viewportRef.value.getBoundingClientRect()
+  applyZoom(0.87, rect.width / 2, rect.height / 2)
+}
+
+function fitView() {
+  if (!viewportRef.value || !hasData.value) return
+  const rect = viewportRef.value.getBoundingClientRect()
+  const s = Math.min(rect.width / worldW.value, rect.height / worldH.value, 1) * 0.95
+  scale.value = Math.max(0.15, s)
+  tx.value = (rect.width - worldW.value * scale.value) / 2
+  ty.value = (rect.height - worldH.value * scale.value) / 2
+}
+
+let dragging = false
+let dragMoved = false
 let startX = 0
 let startY = 0
-let startRoam = { x: 0, y: 0 }
+let startTx = 0
+let startTy = 0
 
-// 鼠标按下事件
-const handleMouseDown = (event) => {
-  isDragging = true
-  startX = event.offsetX
-  startY = event.offsetY
-  const option = chart.getOption()
-  startRoam = option.series[0].roam || { x: 0, y: 0 }
+function onMouseDown(e) {
+  dragging = true
+  dragMoved = false
+  startX = e.clientX
+  startY = e.clientY
+  startTx = tx.value
+  startTy = ty.value
 }
 
-// 鼠标移动事件
-const handleMouseMove = (event) => {
-  if (!isDragging) return
-  
-  const deltaX = event.offsetX - startX
-  const deltaY = event.offsetY - startY
-  
-  // 使用 ECharts 的 dispatchAction 方法来实现更流畅的拖拽
-  chart.dispatchAction({
-    type: 'roam',
-    seriesIndex: 0,
-    dx: deltaX,
-    dy: deltaY
-  })
-  
-  // 更新起始位置，以便下次计算
-  startX = event.offsetX
-  startY = event.offsetY
+function onMouseMove(e) {
+  if (!dragging) return
+  if (Math.abs(e.clientX - startX) + Math.abs(e.clientY - startY) > 3) dragMoved = true
+  tx.value = startTx + (e.clientX - startX)
+  ty.value = startTy + (e.clientY - startY)
 }
 
-// 鼠标释放事件
-const handleMouseUp = () => {
-  isDragging = false
+function onMouseUp() {
+  dragging = false
 }
 
-// 调整树的展开状态（默认全部展开）
-const adjustTreeExpansion = () => {
-  // 默认全部展开，设置一个较大的值
-  const maxLevel = 10 // 足够大的值，确保所有节点都展开
-  
-  // 获取当前配置
-  const option = chart.getOption()
-  
-  // 只有当展开深度发生变化时才重新渲染
-  if (option.series[0].initialTreeDepth !== maxLevel) {
-    // 简化实现：直接通过更新配置来控制展开深度
-    // ECharts 的树图会根据 initialTreeDepth 重新渲染
-    const treeData = GenealogyDB.getTreeData()
-    const chartData = convertToChartData(treeData)
-    
-    // 重新设置配置，触发重新渲染
-    chart.setOption({
-      series: [{
-        type: 'tree',
-        data: chartData,
-        top: '5%',
-        left: '10%',
-        bottom: '5%',
-        right: '10%',
-        symbolSize: 20,
-        label: {
-          position: 'right',
-          verticalAlign: 'middle',
-          align: 'left',
-          fontSize: 14,
-          formatter: (params) => {
-            return params.name + (params.data.gender === 'M' ? ' ♂' : ' ♀')
-          }
-        },
-        emphasis: {
-          focus: 'descendant'
-        },
-        expandAndCollapse: true,
-        initialTreeDepth: maxLevel,
-        animationDuration: 750, // 增加动画时长，使过渡更加平滑
-        animationDurationUpdate: 1000, // 增加更新动画时长
-        roam: true, // 启用鼠标拖拽和滚轮缩放
-        itemStyle: {
-          color: (params) => {
-            return params.data.gender === 'M' ? '#1890ff' : '#f5222d'
-          }
-        },
-        edgeShape: 'polyline',
-        lineStyle: {
-          curveness: 0
-        },
-        zoom: option.series[0].zoom || 1
-      }]
-    })
-  }
-}
-
-// 加载数据
-const loadData = () => {
-  const treeData = GenealogyDB.getTreeData()
-  const chartData = convertToChartData(treeData)
-  
-  // 根据图表类型设置不同的配置
-  const isVertical = chartType.value === '宝塔式'
-  
-  const option = {
-    tooltip: {
-      trigger: 'item',
-      formatter: (params) => {
-        const data = params.data
-        return `
-          <div style="padding: 10px">
-            <p style="margin: 0; font-weight: bold">${data.name}</p>
-            <p style="margin: 5px 0 0 0; font-size: 12px; color: #666">
-              ${data.gender === 'M' ? '男' : '女'} | 第${data.generation}代
-            </p>
-            ${data.birth_date ? `<p style="margin: 5px 0 0 0; font-size: 12px">出生: ${data.birth_date}</p>` : ''}
-            ${data.death_date ? `<p style="margin: 5px 0 0 0; font-size: 12px">逝世: ${data.death_date}</p>` : ''}
-          </div>
-        `
-      }
-    },
-    series: [
-      {
-        type: 'tree',
-        data: chartData,
-        top: isVertical ? '5%' : '10%',
-        left: isVertical ? '10%' : '5%',
-        bottom: isVertical ? '5%' : '10%',
-        right: isVertical ? '10%' : '5%',
-        symbolSize: 20,
-        label: {
-          position: isVertical ? 'right' : 'bottom',
-          verticalAlign: isVertical ? 'middle' : 'top',
-          align: isVertical ? 'left' : 'center',
-          fontSize: 14,
-          lineHeight: 20,
-          formatter: (params) => {
-            const genderText = params.data.gender === 'F' ? ' 女' : ''
-            const spouseInfo = params.data.spouseInfo || ''
-            return `{name|${params.name}}${genderText}\n${spouseInfo}`
-          },
-          rich: {
-            name: {
-              fontWeight: 'bold',
-              lineHeight: 20
-            }
-          }
-        },
-        emphasis: {
-          focus: 'descendant'
-        },
-        expandAndCollapse: true,
-        initialTreeDepth: 10, // 默认全部展开
-        animationDuration: 550,
-        animationDurationUpdate: 750,
-        roam: true, // 启用鼠标拖拽和滚轮缩放
-        itemStyle: {
-          color: (params) => {
-            return params.data.gender === 'M' ? '#1890ff' : '#f5222d'
-          }
-        },
-        edgeShape: 'polyline',
-        edgeForkPosition: isVertical ? '63%' : '50%', // 控制分支位置
-        lineStyle: {
-          curveness: 0
-        },
-        orient: isVertical ? 'TB' : 'LR', // 宝塔式：从上到下，平行式：从左到右
-        // 为平行式调整布局参数
-        nodePadding: isVertical ? 20 : 10,
-        levelPadding: isVertical ? 20 : 40,
-        // 为平行式调整子节点布局
-        expandAndCollapse: true,
-        // 为不同图表类型设置不同的布局方向
-        layout: 'orthogonal'
-      }
-    ]
-  }
-  
-  chart.setOption(option)
-}
-
-// 转换数据格式
-const convertToChartData = (nodes) => {
-  return nodes.map(node => {
-    // 构建配偶名字字符串
-    let spouseInfo = ''
-    if (node.spouses && node.spouses.length > 0) {
-      const spouseNames = node.spouses.map(spouse => `【偶】${spouse.name}`).join('')
-      spouseInfo = spouseNames
-    }
-    
-    return {
-      name: node.name,
-      spouseInfo: spouseInfo,
-      gender: node.gender,
-      generation: node.generation,
-      birth_date: node.birth_date,
-      death_date: node.death_date,
-      children: node.children ? convertToChartData(node.children) : []
-    }
-  })
-}
-
-// 缩放
-const zoomIn = () => {
-  const option = chart.getOption()
-  const currentZoom = option.series[0].zoom || 1
-  const newZoom = Math.min(4, currentZoom + 0.1)
-  chart.setOption({
-    series: [{ zoom: newZoom }]
-  })
-}
-
-const zoomOut = () => {
-  const option = chart.getOption()
-  const currentZoom = option.series[0].zoom || 1
-  if (currentZoom > 0.3) {
-    const newZoom = Math.max(0.3, currentZoom - 0.1)
-    chart.setOption({
-      series: [{ zoom: newZoom }]
-    })
-  }
-}
-
-const resetZoom = () => {
-  const newZoom = 1
-  chart.setOption({
-    series: [{ zoom: newZoom }]
-  })
-}
-
-// 窗口大小变化
-const handleResize = () => {
-  chart && chart.resize()
-}
-
-// 监听数据变化
-watch(() => GenealogyDB.getDb(), () => {
-  loadData()
-})
-
+/* 库更换/数据更新后由父组件调用 reload()（组件随 dbLoaded 重挂时 onMounted 自会渲染） */
 onMounted(() => {
-  initChart()
+  renderChart()
 })
+
+defineExpose({ reload: renderChart })
 </script>
 
 <style scoped>
+/* 吊线图配色对齐排版引擎（ZPPaiBan base.css 纸色系） */
 .family-chart {
+  --dx-paper: #f7f1e1;
+  --dx-paper2: #efe6cf;
+  --dx-ink: #2a2118;
+  --dx-rule: rgba(42, 33, 24, 0.85);
+  --dx-line: rgba(42, 33, 24, 0.55);
+  --dx-zhu: #a63a2b;
   background: white;
   border-radius: 8px;
   padding: var(--space-4);
@@ -367,10 +588,216 @@ onMounted(() => {
   margin-right: 0 !important;
 }
 
-.chart-container {
+.chart-viewport {
   flex: 1;
   min-height: 500px;
-  border: 1px solid var(--color-neutral-200);
+  border: 1px solid var(--dx-rule);
   border-radius: 6px;
+  overflow: hidden;
+  position: relative;
+  background: var(--dx-paper);
+  cursor: grab;
+}
+
+.chart-viewport:active {
+  cursor: grabbing;
+}
+
+.chart-empty {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-neutral-500);
+  font-size: var(--text-base);
+}
+</style>
+
+<!-- 珠体样式必须全局（非 scoped）：measure 探针在组件 DOM 外动态建珠，
+     scoped 属性选择器不命中会量出无样式尺寸（与真实渲染不符导致重叠） -->
+<style>
+.dx-world {
+  position: absolute;
+  left: 0;
+  top: 0;
+}
+
+.dx-lines {
+  position: absolute;
+  left: 0;
+  top: 0;
+  overflow: visible;
+}
+
+.dx-edge {
+  fill: none;
+  stroke: var(--dx-line);
+  stroke-width: 1;
+  stroke-linecap: round;
+}
+
+.dx-dot {
+  fill: var(--dx-line);
+}
+
+/* 行首世代签（同引擎挂轴） */
+.dx-tag {
+  position: absolute;
+  left: var(--space-2);
+  width: 56px;
+  transform: translateY(-50%);
+  text-align: center;
+}
+
+.dx-tag span {
+  display: block;
+  border: 1px solid var(--dx-rule);
+  background: var(--dx-paper2);
+  color: var(--dx-ink);
+  font-size: var(--text-xs);
+  font-family: 'Noto Serif SC', 'Source Han Serif SC', 'SimSun', serif;
+  padding: var(--space-1) 0;
+}
+
+.dx-group {
+  position: absolute;
+}
+
+.dx-pearl {
+  position: absolute;
+  display: inline-flex;
+  flex-direction: row;
+  align-items: stretch;
+  gap: var(--space-1);
+  padding: var(--space-2);
+  background: var(--dx-paper);
+  border: 1px solid var(--dx-rule);
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background 0.12s ease;
+}
+
+.dx-pearl.is-root {
+  border-color: var(--color-primary);
+  border-width: 2px;
+}
+
+.dx-pearl.is-hover {
+  background: var(--dx-paper2);
+  border-color: var(--color-primary);
+  border-width: 2px;
+}
+
+.dx-pearl.is-sp {
+  border-style: dashed;
+  cursor: pointer;
+}
+
+.dx-n {
+  writing-mode: vertical-rl;
+  font-size: var(--text-base);
+  font-weight: 600;
+  color: var(--dx-ink);
+  line-height: 1.25;
+  font-family: 'Noto Serif SC', 'Source Han Serif SC', 'SimSun', serif;
+}
+
+.dx-z {
+  writing-mode: vertical-rl;
+  font-size: var(--text-xs);
+  color: rgba(42, 33, 24, 0.65);
+  line-height: 1.25;
+  align-self: center;
+}
+
+.dx-shang {
+  writing-mode: vertical-rl;
+  font-size: var(--text-xs);
+  color: rgba(42, 33, 24, 0.45);
+  line-height: 1.25;
+  align-self: center;
+}
+
+/* 出继/兼祧朱色侧签（absolute 侧挂珠缘，不占珠内空间） */
+.dx-ji {
+  position: absolute;
+  right: -11px;
+  top: 50%;
+  transform: translateY(-50%);
+  writing-mode: vertical-rl;
+  font-size: var(--text-xs);
+  color: var(--dx-zhu);
+  border: 1px solid rgba(166, 58, 43, 0.5);
+  background: var(--dx-paper2);
+  padding: var(--space-1) 1px;
+  line-height: 1;
+  border-radius: 2px;
+}
+
+/* 人员轻量小弹窗（树外侧空白角） */
+.dx-card {
+  position: absolute;
+  width: 200px;
+  background: #ffffff;
+  border: 1px solid var(--color-neutral-300);
+  border-radius: 6px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+  padding: var(--space-3);
+  z-index: 10;
+}
+
+.dx-card-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  margin-bottom: var(--space-1);
+}
+
+.dx-card-name {
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: 600;
+  color: var(--color-neutral-900);
+  font-family: 'Noto Serif SC', 'Source Han Serif SC', 'SimSun', serif;
+}
+
+.dx-card-z {
+  font-size: var(--text-xs);
+  color: var(--color-neutral-500);
+}
+
+.dx-card-close {
+  margin-left: auto;
+  border: none;
+  background: none;
+  font-size: var(--text-lg);
+  color: var(--color-neutral-400);
+  cursor: pointer;
+  padding: 0;
+  line-height: 1;
+}
+
+.dx-card-close:hover {
+  color: var(--color-neutral-700);
+}
+
+.dx-card-meta {
+  margin: 0 0 var(--space-1);
+  font-size: var(--text-sm);
+  color: var(--color-primary);
+}
+
+.dx-card-life {
+  margin: 0 0 var(--space-1);
+  font-size: var(--text-sm);
+  color: var(--color-neutral-600);
+}
+
+.dx-card-note {
+  margin: 0 0 var(--space-3);
+  font-size: var(--text-xs);
+  color: var(--color-neutral-500);
+  line-height: 1.5;
 }
 </style>
