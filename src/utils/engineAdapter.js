@@ -2,7 +2,7 @@
  * 排版引擎适配层：jiapu 三表 → 引擎 { people, order }
  * 契约对齐 ZPPaiBan（embed/bridge.js setData + validate.js 校验规则）：
  *   - zi 由 fu（father_id）单一真相源反推，长幼序取 parent_child.sort_order（回退出生日期/排行/姓名）
- *   - label：男丁「父名+长/次子」（优先 persons.排行，回退长幼序）、女儿「女一/女二」、
+ *   - label：男丁「父名+长/次子」（兄弟中论排行，回退长幼序）、女儿「长女/次女/三女」（女儿中论排行）、
  *     无父男丁「始祖」、配偶「配/继配」（按 marriage_order）
  *   - 出继/兼祧：fu=嗣父（father_id），bf=本生父（bf_id），jt=兼祧对象（jt_id），自动生成注记
  *   - ORDER：DFS 根序（根按世代升序）+ 配偶随夫
@@ -162,13 +162,14 @@ export function buildEngineData({ persons = [], marriages = [], parentChild = []
     return result
   }
 
-  /* 在父名下的排行（1 基）：优先 排行 字段，回退长幼序 */
+  /* 在父名下的排行（1 基）：优先 排行 字段，回退长幼序。
+   * 传统谱例：男丁排行只在兄弟中论（伯仲），女儿单独论长幼 */
   const rankInFather = (p, daughtersOnly = false) => {
     const r = rankText(p)
     if (r) return r
     const dadId = fuIdOf(p)
     const sibs = dadId && byId.has(dadId) ? (fullZi.get(dadId) || []) : []
-    const pool = daughtersOnly ? sibs.filter(x => x.gender === 'F') : sibs
+    const pool = daughtersOnly ? sibs.filter(x => x.gender === 'F') : sibs.filter(x => x.gender === 'M')
     const idx = pool.findIndex(x => x.id === p.id)
     return idx >= 0 ? idx + 1 : null
   }
@@ -179,7 +180,7 @@ export function buildEngineData({ persons = [], marriages = [], parentChild = []
     if (dad) {
       if (p.gender === 'F') {
         const r = rankInFather(p, true)
-        return "女" + cnNum(r || 1)
+        return ordCN((r || 1) - 1) + "女"
       }
       const r = rankInFather(p)
       return dad.name + ordCN((r || 1) - 1) + "子"
