@@ -38,6 +38,7 @@ function runCreateTables(target) {
       evaluation TEXT,
       bio TEXT,
       photo_path TEXT,
+      shang INTEGER DEFAULT 0,
       created_at TEXT DEFAULT (datetime('now')),
       updated_at TEXT DEFAULT (datetime('now')),
       FOREIGN KEY (father_id) REFERENCES persons(id),
@@ -51,6 +52,7 @@ function runCreateTables(target) {
       wife_id TEXT NOT NULL,
       marriage_order INTEGER DEFAULT 1,
       marriage_date TEXT,
+      marriage_type TEXT,
       FOREIGN KEY (husband_id) REFERENCES persons(id),
       FOREIGN KEY (wife_id) REFERENCES persons(id)
     )
@@ -430,6 +432,7 @@ export const GenealogyDB = {
         { name: 'evaluation', sql: 'ALTER TABLE persons ADD COLUMN evaluation TEXT' },
         { name: 'bio', sql: 'ALTER TABLE persons ADD COLUMN bio TEXT' },
         { name: 'photo_path', sql: 'ALTER TABLE persons ADD COLUMN photo_path TEXT' },
+        { name: 'shang', sql: 'ALTER TABLE persons ADD COLUMN shang INTEGER DEFAULT 0' },
         { name: 'bf_id', sql: 'ALTER TABLE persons ADD COLUMN bf_id TEXT' },
         { name: 'jt_id', sql: 'ALTER TABLE persons ADD COLUMN jt_id TEXT' }
       ]
@@ -439,6 +442,26 @@ export const GenealogyDB = {
           try {
             db.run(col.sql)
             console.log(`已添加列: ${col.name}`)
+          } catch (e) {
+            // 列可能已存在，忽略错误
+          }
+        }
+      })
+
+      // marriages 表补列（存量库 ALTER 补 marriage_type）
+      const mResult = db.exec("PRAGMA table_info(marriages)")
+      const mExisting = new Set()
+      if (mResult.length > 0 && mResult[0].values) {
+        mResult[0].values.forEach(row => mExisting.add(row[1]))
+      }
+      const marriageColumns = [
+        { name: 'marriage_type', sql: 'ALTER TABLE marriages ADD COLUMN marriage_type TEXT' }
+      ]
+      marriageColumns.forEach(col => {
+        if (!mExisting.has(col.name)) {
+          try {
+            db.run(col.sql)
+            console.log(`已添加列: marriages.${col.name}`)
           } catch (e) {
             // 列可能已存在，忽略错误
           }
@@ -458,8 +481,8 @@ export const GenealogyDB = {
     const now = new Date().toISOString()
 
     db.run(`
-      INSERT INTO persons (id, name, gender, generation, birth_date, death_date, age_at_death, burial_place, tomb_address, tomb_lng, tomb_lat, zibei, zi, hao, 排行, father_id, mother_id, bf_id, jt_id, parent_relationship, family_relationship, occupation, official_title, education, achievements, evaluation, bio, photo_path, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO persons (id, name, gender, generation, birth_date, death_date, age_at_death, burial_place, tomb_address, tomb_lng, tomb_lat, zibei, zi, hao, 排行, father_id, mother_id, bf_id, jt_id, parent_relationship, family_relationship, occupation, official_title, education, achievements, evaluation, bio, photo_path, shang, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `, [
       id,
       person.name || null,
@@ -489,6 +512,7 @@ export const GenealogyDB = {
       person.evaluation || null,
       person.bio || null,
       person.photo_path || null,
+      person.shang ? 1 : 0,
       now,
       now
     ])
@@ -505,7 +529,7 @@ export const GenealogyDB = {
 
     db.run(`
       UPDATE persons
-      SET name = ?, gender = ?, generation = ?, birth_date = ?, death_date = ?, age_at_death = ?, burial_place = ?, tomb_address = ?, tomb_lng = ?, tomb_lat = ?, zibei = ?, zi = ?, hao = ?, 排行 = ?, father_id = ?, mother_id = ?, bf_id = ?, jt_id = ?, parent_relationship = ?, family_relationship = ?, occupation = ?, official_title = ?, education = ?, achievements = ?, evaluation = ?, bio = ?, photo_path = ?, updated_at = ?
+      SET name = ?, gender = ?, generation = ?, birth_date = ?, death_date = ?, age_at_death = ?, burial_place = ?, tomb_address = ?, tomb_lng = ?, tomb_lat = ?, zibei = ?, zi = ?, hao = ?, 排行 = ?, father_id = ?, mother_id = ?, bf_id = ?, jt_id = ?, parent_relationship = ?, family_relationship = ?, occupation = ?, official_title = ?, education = ?, achievements = ?, evaluation = ?, bio = ?, photo_path = ?, shang = ?, updated_at = ?
       WHERE id = ?
     `, [
       person.name || null,
@@ -535,6 +559,7 @@ export const GenealogyDB = {
       person.evaluation || null,
       person.bio || null,
       person.photo_path || null,
+      person.shang ? 1 : 0,
       now,
       id
     ])
@@ -579,24 +604,29 @@ export const GenealogyDB = {
   // ========== 婚姻关系操作 ==========
   
   // 添加婚姻
-  addMarriage(husbandId, wifeId, marriageOrder = 1) {
+  addMarriage(husbandId, wifeId, marriageOrder = 1, marriageType = null) {
     const id = uuidv4()
     db.run(`
-      INSERT INTO marriages (id, husband_id, wife_id, marriage_order)
-      VALUES (?, ?, ?, ?)
-    `, [id, husbandId, wifeId, marriageOrder])
+      INSERT INTO marriages (id, husband_id, wife_id, marriage_order, marriage_type)
+      VALUES (?, ?, ?, ?, ?)
+    `, [id, husbandId, wifeId, marriageOrder, marriageType || null])
     return id
+  },
+
+  // 更新婚配类型（元配/继配/招赘/入赘）
+  updateMarriageType(marriageId, marriageType) {
+    db.run('UPDATE marriages SET marriage_type = ? WHERE id = ?', [marriageType || null, marriageId])
   },
 
   // 获取人员的配偶
   getSpouses(personId) {
     const stmt = db.prepare(`
-      SELECT p.*, m.marriage_order, 'husband' as relation
+      SELECT p.*, m.id as marriage_id, m.marriage_order, m.marriage_type, 'husband' as relation
       FROM persons p
       JOIN marriages m ON p.id = m.husband_id
       WHERE m.wife_id = ?
       UNION
-      SELECT p.*, m.marriage_order, 'wife' as relation
+      SELECT p.*, m.id as marriage_id, m.marriage_order, m.marriage_type, 'wife' as relation
       FROM persons p
       JOIN marriages m ON p.id = m.wife_id
       WHERE m.husband_id = ?

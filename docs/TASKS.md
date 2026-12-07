@@ -1,0 +1,82 @@
+# 任务记录（单文件接力用）
+
+> 规则：任务完成由用户决策后更新状态；已完成记录保留 1 周，超期清除。
+> 详细背景另见 `D:\AI_biancheng\jiapu-api\docs\HANDOFF.md`「新任务线」节。
+
+## 当前任务线：前端 UI 重构 + 谱牒字段补全
+
+定案（用户已拍板）：
+- ui1 = 方案A：PersonEditor 分组折叠 + 锚点 chips（5 组：①基本 ②生卒葬 ③婚姻子女 ④出继兼祧 ⑤履历简介）
+- ui2 = 方案B：Management 树 + 抽屉式详情
+- p3a = marriages.marriage_type（元配/继配/招赘/入赘）+ db.js ensureTableColumns 补列（参照「排行」列模式）
+- p3b = persons.shang 早殇标记 + 齿录括注「殇」（谱例：殇不撰齿录，只括注）
+- 手动导出备份功能保留；每阶段完工停下等用户验收，禁止自动 commit/push。
+
+设计规范要点：4px 栅格 --space-*、字号 12/14/16/20/24/32px、卡片边框或阴影其一、圆角 6/8px、
+主题色 #508674 系、禁内联样式/魔法数/渐变/emoji 图标、语义化标签。
+engineAdapter 零导入纯函数，label/note 渲染时实时计算不进库，前端改完部署即生效。
+
+## 任务清单
+
+| ID | 内容 | 状态 |
+|----|------|------|
+| ui1 | PersonEditor.vue 分组折叠 + 锚点 chips（逻辑/字段/校验不动） | 已完成（2026-12-07 用户验收） |
+| ui2 | Management.vue 树 + 抽屉式详情 | 已完成（2026-12-07 用户验收） |
+| p3a | marriages.marriage_type 字段 + ensureTableColumns 补列 | 已完成（2026-12-07 用户验收） |
+| p3b | persons.shang 早殇标记 + 齿录括注「殇」 | 已完成（2026-12-07 用户验收） |
+| verify | build + label/note 不回归 + 交付验收清单 | 已完成（2026-12-07） |
+
+## ui1 改动清单（2026-12-07）
+
+文件：`src/components/PersonEditor.vue`（仅模板结构与样式 + 少量折叠状态 JS，字段/保存/删除/照片/字辈逻辑未动）
+
+- 模板：5 组 `<section class="editor-group">` 分组折叠（v-show），组头为原生 button，含 ArrowDown 旋转指示
+- 顶部新增锚点 chips（nav.group-chips），点击展开对应组并 scrollIntoView
+- 「字辈管理」按钮移入「字辈/排行」行内
+- 原散落的配偶/子女列表并入「③ 婚姻子女」组；新人员未保存时显示提示文案
+- 「④ 出继兼祧」组加谱例说明文字
+- JS：新增 groupChips/openGroups/toggleGroup/expandAndScroll；校验失败时展开全部分组保证错误可见
+- 样式：删除旧 section-header/form-section-title/spouses-section 等，新增 chips/group 系列，全部走 --space/--text/design token
+- 自测：npm run build 通过；label/note 渲染逻辑（engineAdapter）未触碰，无回归面
+
+## p3a 改动清单（2026-12-07）
+
+谱牒口径：婚配类型 元配/继配/招赘/入赘；配偶齿录 label「配/继配」（marriage_type 优先，回退 marriage_order）；招赘/入赘之夫注记「X家赘婿」。
+
+- `src/utils/db.js`：marriages CREATE TABLE 加 marriage_type TEXT；ensureTableColumns 增加 marriages 表补列块（存量库 ALTER 自动补）；addMarriage 加 marriageType 参数；新增 updateMarriageType；getSpouses 返回 marriage_id/marriage_type
+- `src/utils/engineAdapter.js`：新增 wifeTypeOf/uxorilocalHusband 映射；label 配偶支 marriage_type 继配优先；noteOf 招赘/入赘之夫注记「X家赘婿」
+- `src/views/Management.vue`：添加配偶对话框增「婚配类型」选择（默认按已有配偶数：无→元配，有→继配）；addMarriage 传入类型
+- `src/components/PersonEditor.vue`：配偶列表 tag 显示 marriage_type（缺省回退 原配/继配N）；每条配偶行加婚配类型下拉可修改（只读库隐藏）
+- 自测：npm run build 通过；engineAdapter 桩测 6 项全过（元配 label=配、继配=继配、招赘 note=张女赘婿、始祖/长女/空 note 不回归）
+
+## p3b 改动清单（2026-12-07）
+
+谱牒口径：殇不撰齿录传文，名下仅括注「殇」（仍保留在世序中，不除名）。
+
+- `src/utils/db.js`：persons CREATE TABLE 加 shang INTEGER DEFAULT 0；ensureTableColumns 补列（存量库自动 ALTER）；addPerson/updatePerson 读写 shang
+- `src/utils/engineAdapter.js`：noteOf 追加「殇」括注；内部 raw 记录 shang，齿录 bioText 对殇者清空；people 输出契约不变（只用既有 note/bioText 字段）
+- `src/components/PersonEditor.vue`：「② 生卒葬」组加「早殇」复选框；form/reset/watch 联动
+- `src/views/Management.vue`：添加人员对话框加「早殇」复选框（享年下方）
+- 自测：npm run build 通过；engineAdapter 桩测 5 项全过（殇 note=「殇」、传文清空、正常者不回归、label 不回归、殇者仍在序）
+
+## verify 收尾（2026-12-07）
+
+- 合并回归桩测 12 项全过：marriage_type（元配→配、继配→继配、招赘→「张女赘婿」）、shang（note=「殇」、传文清空、殇者仍在序且占排行）、原有口径（始祖、长女、父名+次子、出继「出继张大为嗣」）
+- `npm run build` 通过
+- 变更面：4 文件修改 + docs/TASKS.md 新增（未 commit，推送由用户决定）
+  - src/components/PersonEditor.vue（ui1 分组折叠 + p3a/p3b UI）
+  - src/views/Management.vue（ui2 抽屉 + p3a/p3b UI）
+  - src/utils/db.js（marriage_type/shang 建表 + 补列 + 读写）
+  - src/utils/engineAdapter.js（婚配类型 label/note + 殇注记）
+
+## 任务线总结
+
+前端 UI 重构 + 谱牒字段补全全部完成并验收：ui1 分组折叠、ui2 抽屉详情、p3a 婚配类型、p3b 早殇标记。
+谱牒口径全集：出继「出为XX嗣」（原有）、继配 label、招赘/入赘「X家赘婿」、殇「殇」括注不撰传文。
+存量库兼容：marriage_type/shang 均由 ensureTableColumns 自动 ALTER 补列，打开旧 .db 即生效。
+待办：用户确认后 commit/push（含 docs/TASKS.md）。
+
+## 历史已完成（保留 1 周内）
+
+- 2026-12-07 ui1：PersonEditor 分组折叠重构（见上方改动清单，已验收）
+- 2026-12-07 之前：登录/付费/打印拦截链路（auth.js、Login、Pay、PrintExport、CORS）；女儿称谓（长女/次女/三女，jiapu 2ad9042 已推送）

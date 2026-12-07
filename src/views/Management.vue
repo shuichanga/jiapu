@@ -13,35 +13,39 @@
         发布在线库
       </el-button>
     </div>
-    <el-row :gutter="20" class="main-content" v-if="state.dbLoaded">
-      <el-col :span="16">
-        <GenealogyTree
-          ref="treeRef"
-          :has-first-person="hasFirstPerson"
-          :readonly="state.readOnly"
-          @select="handleSelectPerson"
-          @add-spouse="handleAddSpouse"
-          @add-child="handleAddChild"
-          @add-first-person="handleAddFirstPerson"
-          @reorder-children="handleReorderChildren"
-          @open-db="handleOpenDb"
-          @save-db="handleSaveDb"
-          @save-as-db="handleSaveAsDb"
-          @gan-zhi-conversion="handleGanZhiConversion"
-        />
-      </el-col>
-      
-      <el-col :span="8">
-        <PersonEditor
-          :person="state.selectedPerson"
-          @saved="handlePersonSaved"
-          @deleted="handlePersonDeleted"
-          @view-person="handleViewPerson"
-        />
-      </el-col>
-    </el-row>
+    <div class="tree-wrap" v-if="state.dbLoaded">
+      <GenealogyTree
+        ref="treeRef"
+        :has-first-person="hasFirstPerson"
+        :readonly="state.readOnly"
+        @select="handleSelectPerson"
+        @add-spouse="handleAddSpouse"
+        @add-child="handleAddChild"
+        @add-first-person="handleAddFirstPerson"
+        @reorder-children="handleReorderChildren"
+        @open-db="handleOpenDb"
+        @save-db="handleSaveDb"
+        @save-as-db="handleSaveAsDb"
+        @gan-zhi-conversion="handleGanZhiConversion"
+      />
+    </div>
+
+    <!-- 人员详情抽屉（方案B：树占满整行，编辑器收入右侧抽屉） -->
+    <el-drawer
+      v-model="drawerVisible"
+      :title="state.selectedPerson ? `${state.selectedPerson.name}（${state.selectedPerson.generation || 1}世）` : '人员信息'"
+      size="520px"
+      destroy-on-close
+    >
+      <PersonEditor
+        :person="state.selectedPerson"
+        @saved="handlePersonSaved"
+        @deleted="handlePersonDeleted"
+        @view-person="handleViewPerson"
+      />
+    </el-drawer>
     
-    <el-empty v-else description="请先打开或创建数据库" :image-size="200">
+    <el-empty v-if="!state.dbLoaded" description="请先打开或创建数据库" :image-size="200">
       <template #description>
         <p>点击"打开数据库"加载已有族谱</p>
         <p>或点击"另存为"创建新族谱</p>
@@ -108,6 +112,15 @@
           <el-input v-model="addPersonForm.hao" placeholder="请输入号" />
         </el-form-item>
         
+        <el-form-item v-if="addPersonType === 'spouse'" label="婚配类型">
+          <el-select v-model="addPersonForm.marriage_type" style="width: 100%">
+            <el-option label="元配" value="元配" />
+            <el-option label="继配" value="继配" />
+            <el-option label="招赘" value="招赘" />
+            <el-option label="入赘" value="入赘" />
+          </el-select>
+        </el-form-item>
+
         <el-form-item label="排行">
           <el-input v-model="addPersonForm.排行" placeholder="如：长子、次子、长女等" />
         </el-form-item>
@@ -122,6 +135,12 @@
         
         <el-form-item label="享年">
           <el-input-number v-model="addPersonForm.age_at_death" :min="0" :max="150" placeholder="请输入享年" />
+        </el-form-item>
+
+        <el-form-item label="早殇">
+          <el-checkbox v-model="addPersonForm.shang" :true-value="1" :false-value="0">
+            早殇（齿录仅括注「殇」）
+          </el-checkbox>
         </el-form-item>
         
         <el-form-item label="职业">
@@ -149,7 +168,7 @@
 </template>
 
 <script setup>
-import { ref, reactive, inject, computed, onMounted } from 'vue'
+import { ref, reactive, inject, computed, onMounted, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { FolderOpened, Download, Plus, Calendar } from '@element-plus/icons-vue'
 import GenealogyTree from '../components/GenealogyTree.vue'
@@ -161,6 +180,12 @@ import { authState, hasSyncPerm, refreshMe } from '../utils/auth'
 // 从全局状态获取数据库状态
 const { state, actions } = inject('store')
 const treeRef = ref(null)
+
+// 抽屉式详情：选中人员即打开，删除/清空选中即关闭
+const drawerVisible = ref(false)
+watch(() => state.selectedPerson, (p) => {
+  drawerVisible.value = !!p
+})
 
 // 检查是否存在始祖（第1代人员）
 const hasFirstPerson = computed(() => {
@@ -189,6 +214,8 @@ const addPersonForm = reactive({
   age_at_death: null,
   occupation: '',
   bio: '',
+  marriage_type: '元配',
+  shang: 0,
   generation: 1
 })
 const addPersonRules = {
@@ -217,6 +244,10 @@ const openAddPersonDialog = (type, relationPerson = null) => {
     age_at_death: null,
     occupation: '',
     bio: '',
+    marriage_type: type === 'spouse'
+      ? (relationPerson && GenealogyDB.getSpouses(relationPerson.id).length > 0 ? '继配' : '元配')
+      : '元配',
+    shang: 0,
     generation: type === 'child' ? (relationPerson?.generation + 1) : (relationPerson?.generation || 1)
   })
   
@@ -252,7 +283,8 @@ const handleAddPersonConfirm = async () => {
         death_date: addPersonForm.death_date || null,
         age_at_death: addPersonForm.age_at_death || null,
         occupation: addPersonForm.occupation || null,
-        bio: addPersonForm.bio || null
+        bio: addPersonForm.bio || null,
+        shang: addPersonForm.shang ? 1 : 0
       }
 
       // 添加子女时同步写 persons.father_id/mother_id（与 parent_child 双轨保持一致）
@@ -272,7 +304,8 @@ const handleAddPersonConfirm = async () => {
         const wifeId = addPersonRelation.value.gender === 'M' ? newId : addPersonRelation.value.id
         const spouses = GenealogyDB.getSpouses(husbandId)
         const marriageOrder = spouses.length + 1
-        GenealogyDB.addMarriage(husbandId, wifeId, marriageOrder)
+        const marriageType = addPersonForm.marriage_type || (marriageOrder === 1 ? '元配' : '继配')
+        GenealogyDB.addMarriage(husbandId, wifeId, marriageOrder, marriageType)
       } else if (addPersonType.value === 'child' && addPersonRelation.value) {
         GenealogyDB.addParentChild(addPersonRelation.value.id, newId, addPersonRelation.value.gender === 'M' ? 'father' : 'mother')
       }
@@ -399,6 +432,8 @@ const handleSaveAsDb = async () => {
 // 选择人员
 const handleSelectPerson = (person) => {
   actions.setSelectedPerson(person)
+  // 同一对象重复点击时 watch 不触发，显式打开抽屉
+  drawerVisible.value = true
 }
 
 // 添加始祖：在在线库只读模式下 = 新建本地数据库（在线库不受影响），随后可正常录入
@@ -634,12 +669,12 @@ const ganZhiToSolar = (ganZhiStr) => {
   gap: var(--space-2);
 }
 
-.main-content {
+.tree-wrap {
   flex: 1;
   min-height: 0;
 }
 
-.main-content :deep(.el-col) {
+.tree-wrap :deep(.genealogy-tree) {
   height: 100%;
 }
 

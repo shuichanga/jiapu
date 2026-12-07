@@ -3,8 +3,9 @@
  * 契约对齐 ZPPaiBan（embed/bridge.js setData + validate.js 校验规则）：
  *   - zi 由 fu（father_id）单一真相源反推，长幼序取 parent_child.sort_order（回退出生日期/排行/姓名）
  *   - label：男丁「父名+长/次子」（兄弟中论排行，回退长幼序）、女儿「长女/次女/三女」（女儿中论排行）、
- *     无父男丁「始祖」、配偶「配/继配」（按 marriage_order）
+ *     无父男丁「始祖」、配偶「配/继配」（marriage_type 继配优先，回退 marriage_order）
  *   - 出继/兼祧：fu=嗣父（father_id），bf=本生父（bf_id），jt=兼祧对象（jt_id），自动生成注记
+ *   - 殇：persons.shang 早殇标记 → note 括注「殇」+ 传文（bioText）清空
  *   - ORDER：DFS 根序（根按世代升序）+ 配偶随夫
  *   - 参数：includeDaughters 女儿开关；genRange/startGen·endGen 世代范围
  * ================================================================ */
@@ -116,6 +117,17 @@ export function buildEngineData({ persons = [], marriages = [], parentChild = []
       if (!husbandOf.has(m.wife_id)) husbandOf.set(m.wife_id, m.husband_id)
     })
 
+  /* 婚配类型（marriages.marriage_type）：继配 → 配偶 label；招赘/入赘 → 夫注记「X家赘婿」 */
+  const wifeTypeOf = new Map()
+  const uxorilocalHusband = new Map()
+  marriages.forEach(m => {
+    if (!m.husband_id || !m.wife_id) return
+    if (m.marriage_type) wifeTypeOf.set(m.wife_id, m.marriage_type)
+    if (m.marriage_type === '招赘' || m.marriage_type === '入赘') {
+      uxorilocalHusband.set(m.husband_id, m.wife_id)
+    }
+  })
+
   /* 子女长幼序：parent_child.sort_order（同父内），回退出生日期/排行/姓名 */
   const sortKeyOf = new Map()
   parentChild.forEach(pc => {
@@ -188,14 +200,19 @@ export function buildEngineData({ persons = [], marriages = [], parentChild = []
     if (husbandOf.has(p.id)) {
       const hus = husbandOf.get(p.id)
       const list = wivesOf.get(hus) || []
+      if (wifeTypeOf.get(p.id) === '继配') return "继配"
       return list.indexOf(p.id) > 0 ? "继配" : "配"
     }
     return "始祖"
   }
 
-  /* 行传注记：出继（过继给嗣父）/兼祧 自动生成 + 既有称谓字段 */
+  /* 行传注记：出继（过继给嗣父）/兼祧 自动生成 + 招赘/入赘赘婿注记 + 既有称谓字段 */
   const noteOf = p => {
     const parts = []
+    if (uxorilocalHusband.has(p.id)) {
+      const w = byId.get(uxorilocalHusband.get(p.id))
+      parts.push(`${w ? w.name : ""}赘婿`)
+    }
     if (p.bf_id) {
       const fu = fuIdOf(p) ? byId.get(fuIdOf(p)) : null
       parts.push(`出继${fu ? fu.name : ""}为嗣`)
@@ -206,6 +223,8 @@ export function buildEngineData({ persons = [], marriages = [], parentChild = []
     }
     if (p.parent_relationship) parts.push(p.parent_relationship)
     if (p.family_relationship) parts.push(p.family_relationship)
+    /* 谱例：早殇者不撰齿录传文，名下仅括注「殇」 */
+    if (p.shang) parts.push("殇")
     return parts.join("，")
   }
 
@@ -226,7 +245,8 @@ export function buildEngineData({ persons = [], marriages = [], parentChild = []
       bf: p.bf_id || null,
       jt: p.jt_id || null,
       pei: (wivesOf.get(p.id) || []).slice(),
-      gender: p.gender
+      gender: p.gender,
+      shang: !!p.shang
     })
   })
 
@@ -268,7 +288,7 @@ export function buildEngineData({ persons = [], marriages = [], parentChild = []
       jt: keepRef(s.jt),
       pei: s.pei.filter(keepRef),
       zi: [],
-      bioText: String(byId.get(id).bio || "")
+      bioText: s.shang ? "" : String(byId.get(id).bio || "")
     }
   })
   kept.forEach(id => {
