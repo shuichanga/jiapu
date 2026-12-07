@@ -284,7 +284,7 @@
 <script setup>
 import { ref, reactive, watch, computed, inject, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { User } from '@element-plus/icons-vue'
+import { User, Male, Female } from '@element-plus/icons-vue'
 import { GenealogyDB } from '../utils/db'
 import { geocodeAddress } from '../utils/amap'
 import ZibeiManager from './ZibeiManager.vue'
