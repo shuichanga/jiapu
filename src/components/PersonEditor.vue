@@ -937,24 +937,47 @@ const handleMarriageTypeChange = async (spouse, val) => {
   }
 }
 
-// 为女性配偶添加子女
-const addChildToMother = async (childId) => {  try {
+// 为女性配偶添加子女（一人只能挂一个母亲名下，已有母亲时确认后改挂）
+const addChildToMother = async (childId) => {
+  try {
     if (readOnly.value) {
       ElMessage.warning('当前展示的是在线库（只读）。请新建本地族谱或打开本地 .db 文件后再编辑。')
       return
     }
+    const child = GenealogyDB.getPerson(childId)
+    if (!child) return
+
+    // 预检：是否已挂在此人名下 / 是否已有其他母亲
+    const parents = GenealogyDB.getParents(childId)
+    const alreadyMine = parents.some(p => p.relation_type === 'mother' && p.id === props.person.id)
+    if (alreadyMine) {
+      ElMessage.info(`「${child.name}」已挂在此人名下`)
+      return
+    }
+    const oldMother = parents.find(p => p.relation_type === 'mother' && p.id !== props.person.id)
+    if (oldMother) {
+      try {
+        await ElMessageBox.confirm(
+          `「${child.name}」已挂在「${oldMother.name}」名下。一人只能有一个母亲，是否改挂到「${props.person.name}」名下？原母子关系将解除。`,
+          '改挂母亲确认',
+          { confirmButtonText: '改挂', cancelButtonText: '取消', type: 'warning' }
+        )
+      } catch { return }
+      // 解除旧母子关系（persons.mother_id 随下方更新自动换新）
+      GenealogyDB.removeParentChild(oldMother.id, childId)
+    }
+
     // 添加亲子关系（母亲）
     GenealogyDB.addParentChild(props.person.id, childId, 'mother')
     // 同步写 persons.mother_id（与 parent_child 双轨保持一致）
-    const child = GenealogyDB.getPerson(childId)
-    if (child) {
-      GenealogyDB.updatePerson(childId, { ...child, mother_id: props.person.id })
-    }
+    GenealogyDB.updatePerson(childId, { ...child, mother_id: props.person.id })
     // 实时保存到数据库
     await GenealogyDB.saveFile()
     // 重新加载相关人员
     loadRelatedPersons(props.person.id)
-    ElMessage.success('添加子女成功')
+    // 改挂影响树形结构（子女归属母亲节点），通知父组件刷新树
+    emit('saved')
+    ElMessage.success(oldMother ? `已将「${child.name}」改挂到此名下` : '添加子女成功')
   } catch (error) {
     console.error('添加子女失败:', error)
     ElMessage.error('添加子女失败: ' + error.message)

@@ -210,6 +210,8 @@ export const GenealogyDB = {
       this.ensureTables()
       // 确保所有必需列存在（旧库自动补列，含 bf_id/jt_id）
       this.ensureTableColumns()
+      // 唯一父/母清洗（修复历史双挂：同一人多条母亲/父亲关系只保留一条）
+      this.normalizeUniqueParents()
 
       // 本地库来源标记（照片目录句柄重置）
       dbSource = 'local'
@@ -645,7 +647,48 @@ export const GenealogyDB = {
   // ========== 亲子关系操作 ==========
   
   // 添加亲子关系
+  // 规则：一人只能有一个父亲/一个母亲（生父生母唯一；出继/兼祧等用 bf_id/jt_id/称谓表达，
+  // 不占 father/mother 位）。重复添加同一关系幂等跳过；已有其他母亲/父亲时抛
+  // code='DUP_PARENT' 错误（调用方可据此弹「改挂」确认）。
   addParentChild(parentId, childId, relationType = 'father') {
+    // 幂等：同一对亲子关系已存在则不再插入
+    const dupStmt = db.prepare('SELECT id FROM parent_child WHERE parent_id = ? AND child_id = ?')
+    dupStmt.bind([parentId, childId])
+    const dupExists = dupStmt.step()
+    dupStmt.free()
+    if (dupExists) return { ok: false, reason: 'exists' }
+
+    // 唯一父/母约束
+    if (relationType === 'mother' || relationType === 'father') {
+      const col = relationType === 'mother' ? 'mother_id' : 'father_id'
+      const label = relationType === 'mother' ? '母亲' : '父亲'
+      const conflictStmt = db.prepare(`
+        SELECT pc.parent_id, p.name
+        FROM parent_child pc
+        JOIN persons p ON p.id = pc.parent_id
+        WHERE pc.child_id = ? AND pc.relation_type = ? AND pc.parent_id <> ?
+        LIMIT 1
+      `)
+      conflictStmt.bind([childId, relationType, parentId])
+      let conflict = null
+      if (conflictStmt.step()) {
+        const row = conflictStmt.get()
+        conflict = { parentId: row[0], name: row[1] }
+      }
+      conflictStmt.free()
+      if (conflict) {
+        const err = new Error(`「${conflict.name}」已是该人员的${label}`)
+        err.code = 'DUP_PARENT'
+        err.relationType = relationType
+        err.conflictParentId = conflict.parentId
+        err.conflictName = conflict.name
+        throw err
+      }
+      // 注：不做 persons.mother_id/father_id 字段兜底检查——改挂流程中本方法
+      // 先于字段更新执行（先删旧关系再写新关系），字段此时仍指旧方属正常状态；
+      // 双轨同步由调用方（addChildToMother）完成，历史脱节由 normalizeUniqueParents 清洗。
+    }
+
     // 获取当前最大的排序值
     const stmt = db.prepare('SELECT MAX(sort_order) as max_order FROM parent_child WHERE parent_id = ?')
     stmt.bind([parentId])
@@ -654,12 +697,64 @@ export const GenealogyDB = {
       maxOrder = stmt.get()[0] || 0
     }
     stmt.free()
-    
+
     const id = uuidv4()
     db.run(`
       INSERT INTO parent_child (id, parent_id, child_id, relation_type, sort_order)
       VALUES (?, ?, ?, ?, ?)
     `, [id, parentId, childId, relationType, maxOrder + 1])
+    return { ok: true }
+  },
+
+  // 移除亲子关系（改挂父亲/母亲时先解除旧关系用）
+  removeParentChild(parentId, childId) {
+    db.run('DELETE FROM parent_child WHERE parent_id = ? AND child_id = ?', [parentId, childId])
+  },
+
+  // 存量数据清洗：同一人员多条父亲/母亲亲子关系 → 各保留一条并同步 persons 字段。
+  // 打开本地库时自动执行，修复历史双挂数据（保留 persons 指向者，否则保留最早一条）。
+  normalizeUniqueParents() {
+    try {
+      for (const rel of ['mother', 'father']) {
+        const col = rel === 'mother' ? 'mother_id' : 'father_id'
+        const dupStmt = db.prepare(`
+          SELECT child_id FROM parent_child WHERE relation_type = ?
+          GROUP BY child_id HAVING COUNT(*) > 1
+        `)
+        dupStmt.bind([rel])
+        const dupChildren = []
+        while (dupStmt.step()) dupChildren.push(dupStmt.get()[0])
+        dupStmt.free()
+
+        for (const childId of dupChildren) {
+          const keepStmt = db.prepare(`
+            SELECT pc.id, pc.parent_id
+            FROM parent_child pc
+            WHERE pc.child_id = ? AND pc.relation_type = ?
+            ORDER BY (pc.parent_id = (SELECT ${col} FROM persons WHERE id = ?)) DESC, pc.sort_order ASC, pc.rowid ASC
+            LIMIT 1
+          `)
+          keepStmt.bind([childId, rel, childId])
+          let keep = null
+          if (keepStmt.step()) keep = { id: keepStmt.get()[0], parentId: keepStmt.get()[1] }
+          keepStmt.free()
+          if (!keep) continue
+
+          db.run('DELETE FROM parent_child WHERE child_id = ? AND relation_type = ? AND id <> ?', [childId, rel, keep.id])
+
+          // 同步 persons 字段与保留的关系一致
+          const syncStmt = db.prepare(`SELECT name FROM persons WHERE id = ? AND (${col} IS NULL OR ${col} <> ?)`)
+          syncStmt.bind([childId, keep.parentId])
+          const needSync = syncStmt.step()
+          syncStmt.free()
+          if (needSync) {
+            db.run(`UPDATE persons SET ${col} = ?, updated_at = datetime('now') WHERE id = ?`, [keep.parentId, childId])
+          }
+        }
+      }
+    } catch (e) {
+      console.warn('唯一父母关系清洗失败（不影响打开）:', e)
+    }
   },
 
   // 获取人员的父母

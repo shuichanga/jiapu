@@ -431,7 +431,9 @@ const handleSaveAsDb = async () => {
 
 // 选择人员
 const handleSelectPerson = (person) => {
-  actions.setSelectedPerson(person)
+  // 树节点是加载时缓存的对象，改挂父母等操作后可能过期：以库内最新数据为准
+  const fresh = person && person.id ? GenealogyDB.getPerson(person.id) : null
+  actions.setSelectedPerson(fresh || person)
   // 同一对象重复点击时 watch 不触发，显式打开抽屉
   drawerVisible.value = true
 }
