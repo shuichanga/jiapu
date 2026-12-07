@@ -97,6 +97,16 @@ engineAdapter 零导入纯函数，label/note 渲染时实时计算不进库，�
 - 已知决策：打印服务页保持独立页（后续可加轻量开通引导弹窗）；头像上传与昵称/改密码账号资料功能一并做
 - 自测：npm run build 通过；HMR 可验
 
+## 当前任务线 3：唯一父母约束 BUG（已完成，9daf326 待推送确认）
+
+| 项 | 内容 | 状态 |
+|----|------|------|
+| b1 | 双挂根因：addChildToMother 无检查，parent_child 双母亲记录 + 显示走关系表 | 已完成 |
+| b2 | 修复：addParentChild 唯一父/母约束（幂等+DUP_PARENT）；addChildToMother 改挂确认；openFile 时 normalizeUniqueParents 清洗存量双挂 | 已验收 |
+| b3 | 迭代修复：删除 persons 字段兜底（改挂流程误伤「已是该人员的母亲」）；handleSelectPerson 改 getPerson 实时取库（母亲栏不跟改根因）；改挂后 emit saved 刷树 | 已验收 |
+
+教训记录：子女关系双轨（parent_child + persons.father_id/mother_id），写改挂类操作必须「预检→确认→删旧→写新→同步字段→刷树」全链路；树节点对象是缓存，进编辑器前必须 getPerson 取最新。
+
 ## 历史已完成（保留 1 周内）
 
 - 2026-12-07 ui1：PersonEditor 分组折叠重构（见上方改动清单，已验收）
