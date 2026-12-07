@@ -39,7 +39,7 @@ export const isPrivate = () => env.siteMode === 'private'
 /* ============ 设置表格默认值（仅网站自身设置；族谱信息由用户在引擎面板自填） ============ */
 const DEFAULTS = {
   copy: {
-    siteName: '饶氏族谱',
+    siteName: '天下族谱',
     subtitle: '',
     slogan: '以宁静禅意之心，追溯家族渊源，记录世代传承，让每一份记忆都有归处'
   },

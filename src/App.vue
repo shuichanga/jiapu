@@ -16,10 +16,13 @@
           <el-menu-item index="/statistics">数据统计</el-menu-item>
           <el-menu-item index="/print">排版打印</el-menu-item>
           <el-menu-item index="/pricing">打印服务</el-menu-item>
-          <el-menu-item v-if="!authState.token" index="/login">登录</el-menu-item>
         </el-menu>
+        <button v-if="!authState.token" class="auth-login-btn" type="button" @click="openLogin">登录</button>
         <el-dropdown v-if="authState.token" class="header-auth" trigger="click" @command="handleAuthCommand">
-          <button class="auth-user" type="button">{{ authState.username }}</button>
+          <button class="auth-user" type="button">
+            <span class="auth-avatar" aria-hidden="true">{{ avatarChar }}</span>
+            <span class="auth-name">{{ authState.username }}</span>
+          </button>
           <template #dropdown>
             <el-dropdown-menu>
               <el-dropdown-item command="account">用户中心</el-dropdown-item>
@@ -36,6 +39,9 @@
         在线库加载失败：{{ state.onlineError }} · 可新建本地族谱或打开本地文件
       </div>
       <router-view />
+
+      <!-- 全局登录/注册灯箱 -->
+      <LoginDialog />
     </el-main>
     
     <el-footer class="app-footer" v-if="isHomePage">
@@ -106,14 +112,21 @@ import { useStore } from './utils/store'
 import { GenealogyDB } from './utils/db'
 import { siteConfig, loadSiteConfig, applySeo, isPrivate, env } from './utils/siteConfig'
 import { authState, logout, refreshMe } from './utils/auth'
+import LoginDialog from './components/LoginDialog.vue'
 
 const route = useRoute()
 const router = useRouter()
 const activeMenu = computed(() => route.path)
 const isHomePage = computed(() => route.path === '/')
+/* 顶栏头像：取用户名首字 */
+const avatarChar = computed(() => (authState.username || '客').charAt(0))
 
 /* 会话恢复：有 token 时同步一次最新权限 */
 onMounted(() => { if (authState.token) refreshMe().catch(() => {}) })
+
+/* 登录灯箱：原地弹出，不跳页 */
+const { state, actions } = useStore()
+const openLogin = () => actions.openLoginDialog()
 
 async function handleAuthCommand(cmd) {
   if (cmd === 'account') {
@@ -145,8 +158,7 @@ loadSiteConfig().then(async () => {
   }
 })
 
-// 提供全局状态管理
-const { state, actions } = useStore()
+// 提供全局状态管理（state/actions 已在上方 openLogin 处解构）
 provide('store', { state, actions })
 
 // 照片目录设置对话框
@@ -288,14 +300,51 @@ const handleSelectPhotosDir = async () => {
 }
 
 .auth-user {
+  display: inline-flex;
+  align-items: center;
   background: none;
   border: 1px solid var(--color-neutral-200, #e5e7eb);
   border-radius: 6px;
-  padding: var(--space-1) var(--space-3);
+  padding: var(--space-1) var(--space-3) var(--space-1) var(--space-1);
   font-size: 14px;
   color: #2d3a2d;
   cursor: pointer;
   line-height: 1.5;
+}
+
+.auth-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: #508674;
+  color: #ffffff;
+  font-size: 14px;
+  flex-shrink: 0;
+}
+
+.auth-name {
+  margin-left: var(--space-2);
+  white-space: nowrap;
+}
+
+/* 顶栏登录按钮（原地弹灯箱，不跳页），样式对齐菜单项 */
+.auth-login-btn {
+  background: none;
+  border: none;
+  padding: 0 var(--space-4);
+  height: 60px;
+  font-size: 16px;
+  font-family: "Noto Serif SC", "Source Han Serif SC", "SimSun", serif;
+  color: #2d3a2d;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.auth-login-btn:hover {
+  color: #508674;
 }
 
 .auth-user:hover {

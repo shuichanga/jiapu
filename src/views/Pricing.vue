@@ -111,12 +111,12 @@ function goPay(plan) {
 .pricing-page {
   max-width: 1100px;
   margin: 0 auto;
-  padding: var(--space-10) var(--space-6) var(--space-12);
+  padding: var(--space-8) var(--space-6) var(--space-8);
 }
 
 .pricing-header {
   text-align: center;
-  margin-bottom: var(--space-10);
+  margin-bottom: var(--space-8);
 }
 
 .pricing-header h1 {
@@ -227,7 +227,7 @@ function goPay(plan) {
 }
 
 .service-note {
-  margin-top: var(--space-10);
+  margin-top: var(--space-8);
   background: #f8f9fa;
   border-radius: 8px;
   padding: var(--space-6);

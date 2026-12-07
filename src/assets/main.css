@@ -58,6 +58,20 @@
   box-sizing: border-box;
 }
 
+/* 弹窗打开时锁定滚动：html 常驻纵向滚动条槽（overflow-y: scroll），
+ * 弹窗开合时视口宽度恒定，fixed 顶栏与页面内容都不横移；
+ * Element Plus 会给 body 加内联 width: calc(100% - Npx) / padding-right 补偿，
+ * 滚动条槽已常驻故全部取消（!important 可覆盖内联样式） */
+html {
+  overflow-y: scroll;
+  scrollbar-gutter: stable;
+}
+
+body.el-popup-parent--hidden {
+  width: 100% !important;
+  padding-right: 0 !important;
+}
+
 body {
   font-family: -apple-system, BlinkMacSystemFont, 'Noto Serif SC', Roboto, 'Source Han Serif SC', Arial, sans-serif;
   background: #e8f2ee;

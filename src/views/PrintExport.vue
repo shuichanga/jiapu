@@ -47,7 +47,7 @@
 
 <script setup>
 import { ref, computed, inject, watch, onMounted, onUnmounted, nextTick } from 'vue'
-import { useRouter, useRoute } from 'vue-router'
+import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { GenealogyDB } from '../utils/db'
 import { engineDataFromDb } from '../utils/engineAdapter'
@@ -55,7 +55,6 @@ import { authState, refreshMe, hasPrintPerm, consumePrint } from '../utils/auth'
 
 const { state, actions } = inject('store')
 const router = useRouter()
-const route = useRoute()
 
 /* ============ 数据参数（宿主独有：适配层裁剪参数） ============ */
 const startGeneration = ref(1)
@@ -202,16 +201,17 @@ async function gatePrint() {
     router.push('/pricing')
     return
   }
-  const back = route.fullPath
   if (!authState.token) {
     try {
       await ElMessageBox.confirm(
-        '打印与导出 PDF 需要登录后使用，是否前往登录？',
+        '打印与导出 PDF 需要登录后使用，是否登录？',
         '需要登录',
-        { confirmButtonText: '前往登录', cancelButtonText: '取消', type: 'info' }
+        { confirmButtonText: '登录', cancelButtonText: '取消', type: 'info' }
       )
     } catch { return }
-    router.push('/login?redirect=' + encodeURIComponent(back))
+    /* 原地弹出登录灯箱，登录成功后留在本页，再次点击打印即可 */
+    actions.openLoginDialog()
+    return
   } else {
     const exhausted = authState.perm.quota != null && Number(authState.perm.used || 0) >= Number(authState.perm.quota)
     try {

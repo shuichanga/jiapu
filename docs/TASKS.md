@@ -74,7 +74,28 @@ engineAdapter 零导入纯函数，label/note 渲染时实时计算不进库，�
 前端 UI 重构 + 谱牒字段补全全部完成并验收：ui1 分组折叠、ui2 抽屉详情、p3a 婚配类型、p3b 早殇标记。
 谱牒口径全集：出继「出为XX嗣」（原有）、继配 label、招赘/入赘「X家赘婿」、殇「殇」括注不撰传文。
 存量库兼容：marriage_type/shang 均由 ensureTableColumns 自动 ALTER 补列，打开旧 .db 即生效。
-待办：用户确认后 commit/push（含 docs/TASKS.md）。
+待办：无（2026-12-07 已 commit 6230c51 并推送）。
+
+## 当前任务线 2：前端 UI 改进批次 1（进行中）
+
+| 项 | 内容 | 状态 |
+|----|------|------|
+| t1 | 站名不写死：默认「天下族谱」，私版设置表格 copy.siteName 可覆盖 | 待验收 |
+| t2 | 登录/注册改灯箱弹窗（用户已拍板）；打印服务保持独立页；头像上传暂缓 | 待验收 |
+| t4 | 灯箱迭代：按用户提供的 CSDN 经典滑动实现重写（双表单 absolute 50% + 200% 双提示层反向滑动，inner left:-100% 初始偏移）；横移根因=EP 内联 width calc(100%-8px) 补偿，已 !important 覆盖 | 待验收（浏览器实测 PASS：四态 main 恒定 716px、输入框距绿板 59px 无重叠、提示文案登录/注册态正确切换） |
+| t5 | 套餐次数动态显示分析：结论=链路已通（admin 改 KV config/plans → GET /api/pay/plans → Pricing/Pay 动态渲染），线上显示 10 次系前端部署滞后，无需改码 | 已完成（分析） |
+| t3 | 顶栏/用户中心圆形首字头像；页面贴导航条根因修复（--space-10/12 未定义→归零，全改 --space-8） | 待验收 |
+
+改动（2026-12-07）：
+- src/utils/siteConfig.js：copy.siteName 默认值 饶氏族谱→天下族谱；index.html 静态 title 同步
+- 新建 src/components/LoginDialog.vue：全局登录/注册灯箱（v-model 绑 store.loginDialogOpen）
+- src/utils/store.js：新增 loginDialogOpen/loginDialogRedirect + openLoginDialog/closeLoginDialog
+- src/App.vue：挂 LoginDialog；顶栏「登录」菜单项改原地弹窗按钮（不跳页）；圆形首字头像（28px，取用户名首字）
+- src/views/Login.vue：改为 /login 直链兼容触发器（弹灯箱 + replace 回 redirect 或首页）
+- src/views/PrintExport.vue：未登录拦截改原地弹灯箱（不再整页跳 /login）
+- src/views/Account.vue：48px 圆形首字头像居中；Account/Login/Pay/PayResult/Pricing 间距 token 修复
+- 已知决策：打印服务页保持独立页（后续可加轻量开通引导弹窗）；头像上传与昵称/改密码账号资料功能一并做
+- 自测：npm run build 通过；HMR 可验
 
 ## 历史已完成（保留 1 周内）
 

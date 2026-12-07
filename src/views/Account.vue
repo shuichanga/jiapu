@@ -39,12 +39,16 @@ async function handleLogout() {
   ElMessage.success('已退出登录')
   router.push('/')
 }
+
+/* 头像：取用户名首字 */
+const avatarChar = computed(() => (authState.username || '客').charAt(0))
 </script>
 
 <template>
   <main class="account-page">
     <section class="account-card" aria-label="用户中心">
       <header class="account-header">
+        <div class="account-avatar" aria-hidden="true">{{ avatarChar }}</div>
         <h1>用户中心</h1>
         <p class="account-name">{{ authState.username || '未登录' }}</p>
       </header>
@@ -102,7 +106,7 @@ async function handleLogout() {
 .account-page {
   max-width: 560px;
   margin: 0 auto;
-  padding: var(--space-10) var(--space-6) var(--space-12);
+  padding: var(--space-8) var(--space-6) var(--space-8);
 }
 
 .account-card {
@@ -111,6 +115,27 @@ async function handleLogout() {
   border-radius: 8px;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
   padding: var(--space-8);
+}
+
+.account-header {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+
+.account-avatar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: #508674;
+  color: #ffffff;
+  font-size: 20px;
+  font-weight: 600;
+  margin-bottom: var(--space-3);
 }
 
 .account-header h1 {
