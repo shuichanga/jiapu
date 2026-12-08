@@ -40,24 +40,30 @@ function permFromServer(perm) {
 export const authState = reactive({
   token: readLocal(TOKEN_KEY),
   username: cached?.username || '',
+  nickname: cached?.nickname || '',
+  avatar: cached?.avatar || '',
   plan: cached?.plan || null,
   perm: permFromServer(cached?.perm)
 })
 
-function saveSession({ token, username, perm, plan }) {
+function saveSession({ token, username, nickname, avatar, perm, plan }) {
   authState.token = token
   authState.username = username || ''
+  authState.nickname = nickname || ''
+  authState.avatar = avatar || ''
   authState.plan = plan || null
   authState.perm = permFromServer(perm)
   try {
     localStorage.setItem(TOKEN_KEY, token)
-    localStorage.setItem(USER_KEY, JSON.stringify({ username: authState.username, plan: authState.plan, perm: authState.perm }))
+    localStorage.setItem(USER_KEY, JSON.stringify({ username: authState.username, nickname: authState.nickname, avatar: authState.avatar, plan: authState.plan, perm: authState.perm }))
   } catch { /* 隐私模式等场景下容忍 */ }
 }
 
 function clearSession() {
   authState.token = ''
   authState.username = ''
+  authState.nickname = ''
+  authState.avatar = ''
   authState.plan = null
   authState.perm = { print: false, expiresAt: null, sync: false, quota: null, used: 0 }
   try {
@@ -107,13 +113,31 @@ export async function refreshMe() {
   const r = await apiFetch('/api/auth/me')
   if (r.ok) {
     authState.username = r.username || ''
+    authState.nickname = r.nickname || ''
+    authState.avatar = r.avatar || ''
     authState.plan = r.plan || null
     authState.perm = permFromServer(r.perm)
-    try { localStorage.setItem(USER_KEY, JSON.stringify({ username: authState.username, plan: authState.plan, perm: authState.perm })) } catch { /* 忽略 */ }
+    try { localStorage.setItem(USER_KEY, JSON.stringify({ username: authState.username, nickname: authState.nickname, avatar: authState.avatar, plan: authState.plan, perm: authState.perm })) } catch { /* 忽略 */ }
   } else if (r.status === 401) {
     clearSession()
   }
   return r
+}
+
+/* 修改账号资料（昵称/头像）：字段语义 缺省=不改、''=清除；成功后同步本地会话缓存 */
+export async function updateProfile({ nickname, avatar } = {}) {
+  const r = await apiFetch('/api/auth/profile', { method: 'POST', body: { nickname, avatar } })
+  if (r.ok) {
+    if (nickname !== undefined) authState.nickname = String(nickname).trim()
+    if (avatar !== undefined) authState.avatar = avatar || ''
+    try { localStorage.setItem(USER_KEY, JSON.stringify({ username: authState.username, nickname: authState.nickname, avatar: authState.avatar, plan: authState.plan, perm: authState.perm })) } catch { /* 忽略 */ }
+  }
+  return r
+}
+
+/* 修改密码：成功后全端会话作废，调用方需清本地会话并引导重新登录 */
+export async function changePassword(oldPassword, newPassword) {
+  return apiFetch('/api/auth/password', { method: 'POST', body: { oldPassword, newPassword } })
 }
 
 /* perm.print 是否有效：次数包用户看剩余次数（quota!=null 才按次数判），会员看有效期 */

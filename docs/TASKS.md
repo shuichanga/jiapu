@@ -131,6 +131,23 @@ engineAdapter 零导入纯函数，label/note 渲染时实时计算不进库，�
 3. 数据层直接复用 engineDataFromDb（includeDaughters:true），禁止在吊线图内重推 label/长幼序；shang 从 getAllPersons 补读（engineAdapter 输出不加字段，保 validate 契约）。
 4. roots 数组元素是 id（字符串），遍历勿用 r.id（曾致 undefined 混入树遍历）。
 
+## 当前任务线 5：账号资料功能（已完成待推送）
+
+用户拍板：头像上传 + 昵称修改 + 改密码一并做。存储确认：用户数据在 Blob 桶（jiapu-data）`user/<username>` JSON 记录，「KV」仅是键值式用法叫法，无新增存储。
+
+| 项 | 内容 | 状态 |
+|----|------|------|
+| p1 | 后端 updateProfile/changePassword（scrypt 校验旧密码，改密后全端踢会话：kvList session/ 逐个判归属删除）+ me/login 补 nickname/avatar | 已完成 |
+| p2 | 前端 auth.js 会话态扩展 + updateProfile/changePassword 封装 | 已完成 |
+| p3 | Account.vue：头像上传（canvas 居中裁方 192px JPEG ≈15-40KB，服务端限 60KB）+ 昵称 inline 编辑（空=清除）+ 修改密码卡片 | 已完成 |
+| p4 | App.vue 顶栏头像图优先/首字回退，显示名 昵称‖用户名 | 已完成 |
+
+改动（2026-12-08）：
+- jiapu-api：src/auth/service.js（updateProfile/changePassword/me/login）、src/pay/router.js、node-functions/[[default]].js（各加 POST /api/auth/profile、/api/auth/password）
+- jiapu：src/utils/auth.js、src/views/Account.vue、src/App.vue
+- 接口语义：字段缺省=不改、空串=清除；改密成功后所有设备需重登
+- 自测：前端 build 通过，后端三文件 node --check 通过
+
 ## 历史已完成（保留 1 周内）
 
 - 2026-12-07 任务线3 唯一父母约束（9daf326 用户手动推送成功）

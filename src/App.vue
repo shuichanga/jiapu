@@ -20,8 +20,9 @@
         <button v-if="!authState.token" class="auth-login-btn" type="button" @click="openLogin">登录</button>
         <el-dropdown v-if="authState.token" class="header-auth" trigger="click" @command="handleAuthCommand">
           <button class="auth-user" type="button">
-            <span class="auth-avatar" aria-hidden="true">{{ avatarChar }}</span>
-            <span class="auth-name">{{ authState.username }}</span>
+            <img v-if="authState.avatar" :src="authState.avatar" class="auth-avatar-img" alt="头像" />
+            <span v-else class="auth-avatar" aria-hidden="true">{{ avatarChar }}</span>
+            <span class="auth-name">{{ authState.nickname || authState.username }}</span>
           </button>
           <template #dropdown>
             <el-dropdown-menu>
@@ -118,7 +119,7 @@ const route = useRoute()
 const router = useRouter()
 const activeMenu = computed(() => route.path)
 const isHomePage = computed(() => route.path === '/')
-/* 顶栏头像：取用户名首字 */
+/* 顶栏头像：有真实头像显示图片，否则取用户名首字 */
 const avatarChar = computed(() => (authState.username || '客').charAt(0))
 
 /* 会话恢复：有 token 时同步一次最新权限 */
@@ -322,6 +323,15 @@ const handleSelectPhotosDir = async () => {
   background: #508674;
   color: #ffffff;
   font-size: 14px;
+  flex-shrink: 0;
+}
+
+.auth-avatar-img {
+  display: block;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  object-fit: cover;
   flex-shrink: 0;
 }
 
