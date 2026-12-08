@@ -1,6 +1,7 @@
 import initSqlJs from 'sql.js/dist/sql-wasm.js'
 import wasmUrl from 'sql.js/dist/sql-wasm.wasm?url'
 import { v4 as uuidv4 } from 'uuid'
+import { parseRank, rankLabel } from './rank'
 
 let db = null
 let fileHandle = null
@@ -92,6 +93,71 @@ function runCreateTables(target) {
       created_at TEXT DEFAULT (datetime('now'))
     )
   `)
+}
+
+/* ============ 排行双向同步辅助（模块级，复用 db 连接） ============
+ * 口径：男丁在兄弟中论伯仲、女儿单独论长幼（分性别各自编号）。
+ * 树可男女混排（sort_order 全局序），但 persons.排行 按性别各算各的。 */
+
+function ensureParentChildSortOrder() {
+  try {
+    db.run(`ALTER TABLE parent_child ADD COLUMN sort_order INTEGER DEFAULT 0`)
+  } catch (e) {
+    // 列已存在，忽略
+  }
+}
+
+/* 取某父全部子女，按 sort_order（混排）返回 [{ child_id, sort_order, gender, 排行 }] */
+function fetchChildren(parentId) {
+  const stmt = db.prepare(`
+    SELECT pc.child_id, pc.sort_order, p.gender, p.排行
+    FROM parent_child pc LEFT JOIN persons p ON p.id = pc.child_id
+    WHERE pc.parent_id = ?
+    ORDER BY pc.sort_order, pc.rowid
+  `)
+  stmt.bind([parentId])
+  const rows = []
+  while (stmt.step()) rows.push(stmt.getAsObject())
+  stmt.free()
+  return rows
+}
+
+/* 解析某人主父 id：优先 father_id；否则从 parent_child 取父方（性别 M）；
+ * 出继双轨（挂两男性父且有 bf_id）时取非本生父者为嗣父，与 engineAdapter.fuIdOf 同口径。 */
+function resolveFatherId(childId) {
+  const pStmt = db.prepare('SELECT father_id, bf_id FROM persons WHERE id = ?')
+  pStmt.bind([childId])
+  let fatherId = null, bioFatherId = null
+  if (pStmt.step()) {
+    const r = pStmt.getAsObject()
+    fatherId = r.father_id || null
+    bioFatherId = r.bf_id || null
+  }
+  pStmt.free()
+
+  const cStmt = db.prepare(`
+    SELECT pc.parent_id FROM parent_child pc
+    LEFT JOIN persons p ON p.id = pc.parent_id
+    WHERE pc.child_id = ? AND p.gender = 'M'
+  `)
+  cStmt.bind([childId])
+  const fathers = []
+  while (cStmt.step()) fathers.push(cStmt.getAsObject().parent_id)
+  cStmt.free()
+
+  if (fatherId && fathers.includes(fatherId)) return fatherId
+  if (fathers.length > 1 && bioFatherId) {
+    const adoptive = fathers.find(id => id !== bioFatherId)
+    if (adoptive) return adoptive
+  }
+  return fathers[0] || fatherId || null
+}
+
+/* 写 persons.排行（单行，仅改该列与 updated_at） */
+function writeRank(personId, rankText) {
+  db.run('UPDATE persons SET 排行 = ?, updated_at = ? WHERE id = ?', [
+    rankText || null, new Date().toISOString(), personId
+  ])
 }
 
 export const GenealogyDB = {
@@ -826,47 +892,21 @@ export const GenealogyDB = {
     }
   },
 
-  // 获取某人在其父节点中的排行（基于 sort_order）
+  // 获取某人在其父节点中的排行（分性别：男丁只在儿子中论、女儿单独论）
   getChildRankInParent(childId) {
     try {
-      // 获取该子女的父节点ID
-      const stmtParent = db.prepare(`
-        SELECT parent_id, sort_order
-        FROM parent_child
-        WHERE child_id = ?
-      `)
-      stmtParent.bind([childId])
-      
-      let parentId = null
-      let childSortOrder = null
-      if (stmtParent.step()) {
-        const row = stmtParent.get()
-        parentId = row[0]
-        childSortOrder = row[1]
-      }
-      stmtParent.free()
-      
+      const parentId = resolveFatherId(childId)
       if (!parentId) return null
-      
-      // 获取该父节点的所有子女，按 sort_order 排序
-      const stmtChildren = db.prepare(`
-        SELECT child_id
-        FROM parent_child
-        WHERE parent_id = ?
-        ORDER BY sort_order
-      `)
-      stmtChildren.bind([parentId])
-      
-      let rank = 1
-      while (stmtChildren.step()) {
-        const row = stmtChildren.get()
-        if (row[0] === childId) {
-          stmtChildren.free()
-          return rank
-        }
+      const children = fetchChildren(parentId)
+      const person = this.getPerson(childId)
+      if (!person) return null
+      const gender = person.gender
+      let rank = 0
+      for (const c of children) {
+        if (c.gender !== gender) continue
         rank++
+        if (c.child_id === childId) return rank
       }
-      stmtChildren.free()
       return null
     } catch (error) {
       console.error('获取排行失败:', error)
@@ -874,69 +914,101 @@ export const GenealogyDB = {
     }
   },
 
-  // 重新排序子节点
+  // 重新排序子节点（同父调序）：改 sort_order 后自动按性别重算并写回 persons.排行
   reorderChildren(parentId, fromIndex, toIndex) {
-    console.log('重新排序:', { parentId, fromIndex, toIndex })
     try {
-      // 先尝试添加 sort_order 字段（如果不存在）
-      try {
-        db.run(`ALTER TABLE parent_child ADD COLUMN sort_order INTEGER DEFAULT 0`)
-        console.log('添加 sort_order 字段成功')
-      } catch (e) {
-        // 字段可能已经存在，忽略错误
-        console.log('sort_order 字段可能已经存在')
+      ensureParentChildSortOrder()
+      const children = fetchChildren(parentId)
+
+      if (fromIndex < 0 || fromIndex >= children.length || toIndex < 0 || toIndex >= children.length) {
+        return
       }
-      
-      // 获取当前所有子节点的排序
-      const stmt = db.prepare(`
-        SELECT child_id, sort_order
-        FROM parent_child
-        WHERE parent_id = ?
-        ORDER BY sort_order
-      `)
-      stmt.bind([parentId])
-      
-      const children = []
-      while (stmt.step()) {
-        const row = stmt.get()
-        children.push({
-          child_id: row[0],
-          sort_order: row[1]
-        })
-      }
-      stmt.free()
-      
-      console.log('当前子节点:', children)
-      
-      // 简单的排序逻辑：移除并插入
-      if (fromIndex >= 0 && fromIndex < children.length && toIndex >= 0 && toIndex < children.length) {
-        const [movedChild] = children.splice(fromIndex, 1)
-        children.splice(toIndex, 0, movedChild)
-        
-        // 更新排序
-        children.forEach((child, index) => {
-          child.sort_order = index + 1
-        })
-        
-        console.log('新排序:', children)
-        
-        // 更新数据库
-        children.forEach((child, index) => {
-          const updateStmt = db.prepare(`
-            UPDATE parent_child
-            SET sort_order = ?
-            WHERE parent_id = ? AND child_id = ?
-          `)
-          updateStmt.bind([index + 1, parentId, child.child_id])
-          updateStmt.step()
-          updateStmt.free()
-          console.log('更新排序:', child.child_id, '->', index + 1)
-        })
-      }
+      const [movedChild] = children.splice(fromIndex, 1)
+      children.splice(toIndex, 0, movedChild)
+
+      children.forEach((child, index) => {
+        const updateStmt = db.prepare(`
+          UPDATE parent_child SET sort_order = ? WHERE parent_id = ? AND child_id = ?
+        `)
+        updateStmt.bind([index + 1, parentId, child.child_id])
+        updateStmt.step()
+        updateStmt.free()
+      })
+      this.recalcRanksByParent(parentId)
     } catch (error) {
       console.error('排序失败:', error)
       throw error
     }
+  },
+
+  /* 按当前混排树顺序，分性别重算同父全部子女排行，写回 persons.排行。
+   * 男丁在儿子中 1..N → 长子/次子/三子…；女儿在女儿中 1..N → 长女/次女/三女…
+   * 出继者按当前父节点口径计算（persons.排行 单字段的固有局限）。 */
+  recalcRanksByParent(parentId) {
+    if (!parentId) return
+    try {
+      const children = fetchChildren(parentId)
+      let maleRank = 0, femaleRank = 0
+      children.forEach(c => {
+        if (c.gender === 'F') {
+          femaleRank++
+          writeRank(c.child_id, rankLabel(femaleRank, 'F'))
+        } else {
+          maleRank++
+          writeRank(c.child_id, rankLabel(maleRank, 'M'))
+        }
+      })
+    } catch (error) {
+      console.error('重算排行失败:', error)
+      throw error
+    }
+  },
+
+  /* 手写排行文本 → 反写树顺序（同性别组内换位，跨性别交错位置不动）。
+   * 返回 { ok, reason, appliedRank }：
+   *   - 解析失败 → { ok:false, reason:'invalid' }，不改树、不改排行字段
+   *   - 越界钳位 → { ok:true, appliedRank }，排序到该性别末位
+   * 前置：调用方已用 updatePerson 写入用户填的排行；本方法解析该值并调序，
+   *       随后 recalc 会把 persons.排行 覆盖为钳位后的实际值。 */
+  reorderByRank(personId, rankText, parentIdHint = null) {
+    const target = parseRank(rankText)
+    if (target == null) return { ok: false, reason: 'invalid' }
+
+    const person = this.getPerson(personId)
+    if (!person) return { ok: false, reason: 'no-person' }
+    const parentId = parentIdHint || resolveFatherId(personId)
+    if (!parentId) return { ok: false, reason: 'no-parent' }
+
+    ensureParentChildSortOrder()
+    const children = fetchChildren(parentId)
+    const gender = person.gender
+    const sameSexIdx = []
+    children.forEach((c, i) => { if (c.gender === gender) sameSexIdx.push(i) })
+    if (!sameSexIdx.length) return { ok: false, reason: 'no-siblings' }
+
+    const curPos = sameSexIdx.findIndex(i => children[i].child_id === personId)
+    if (curPos < 0) return { ok: false, reason: 'not-in-parent' }
+
+    // 目标序号（1 基）钳位到该性别实际人数
+    const newPos = Math.max(0, Math.min(target - 1, sameSexIdx.length - 1))
+    if (newPos !== curPos) {
+      // 同性别槽位上重排：取出同性别 child_id 序列，移动目标，再写回这些槽位
+      const idsInSlots = sameSexIdx.map(i => children[i].child_id)
+      const [moved] = idsInSlots.splice(curPos, 1)
+      idsInSlots.splice(newPos, 0, moved)
+      sameSexIdx.forEach((slot, k) => {
+        const updateStmt = db.prepare(`
+          UPDATE parent_child SET sort_order = ? WHERE parent_id = ? AND child_id = ?
+        `)
+        updateStmt.bind([slot + 1, parentId, idsInSlots[k]])
+        updateStmt.step()
+        updateStmt.free()
+      })
+    }
+
+    this.recalcRanksByParent(parentId)
+    const appliedRank = Math.min(target, sameSexIdx.length)
+    return { ok: true, appliedRank: rankLabel(appliedRank, gender) }
   },
 
   // ========== 统计信息 ==========

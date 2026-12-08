@@ -32,6 +32,18 @@
   --color-success: #10b981;
   --color-warning: #f59e0b;
   --color-error: #ef4444;
+
+  /* 墨色阶（宋体标题/正文，与族谱纸墨调性一致） */
+  --color-ink: #2d3a2d;
+  --color-ink-soft: #5a6a5a;
+  --color-ink-muted: #7a8a7a;
+  --color-ink-faint: #4a5a4a;
+
+  /* 图表色板（统计页 ECharts 用，主题绿 + 赭石系，替代默认蓝红） */
+  --chart-male: #508674;
+  --chart-female: #c49464;
+  --chart-grid: #e8f2ee;
+  --chart-axis: #7a8a7a;
   
   /* Spacing */
   --space-1: 4px;

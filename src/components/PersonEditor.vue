@@ -355,6 +355,7 @@ import { ref, reactive, watch, computed, inject, onMounted, nextTick } from 'vue
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { User, Male, Female, ArrowDown } from '@element-plus/icons-vue'
 import { GenealogyDB } from '../utils/db'
+import { parseRank } from '../utils/rank'
 import { geocodeAddress } from '../utils/amap'
 import ZibeiManager from './ZibeiManager.vue'
 
@@ -853,8 +854,26 @@ const handleSave = async () => {
       }
       
       if (props.person && props.person.id) {
-        // 更新
+        // 排行变更：检测有效性，决定是否需要反写树顺序
+        const oldRank = props.person.排行 || ''
+        const newRank = cleanData.排行 || ''
+        const rankChanged = newRank !== oldRank
+        const rankValid = !!newRank && parseRank(newRank) != null
+
+        // 更新（先存用户填写的排行文本）
         GenealogyDB.updatePerson(props.person.id, cleanData)
+
+        if (rankChanged && newRank && !rankValid) {
+          // 非法文本：已保存，但不参与长幼排序、不写回树
+          ElMessage.warning(`排行「${newRank}」无法识别（应填 长子/次子/长女 或数字），已保存但不参与长幼排序`)
+        } else if (rankChanged && rankValid) {
+          // 有效排行：反写树顺序（同性别组内定位），随后重算会覆盖为实际值
+          const r = GenealogyDB.reorderByRank(props.person.id, newRank)
+          if (r.ok && r.appliedRank && r.appliedRank !== newRank) {
+            form.排行 = r.appliedRank
+            ElMessage.info(`排行按同性别实际人数调整为「${r.appliedRank}」`)
+          }
+        }
         // 实时保存到数据库
         await GenealogyDB.saveFile()
       } else {

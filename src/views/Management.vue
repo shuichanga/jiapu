@@ -1,49 +1,50 @@
 <template>
   <div class="management-page">
-    <div class="source-row" v-if="state.dbLoaded">
-      <el-tag :type="state.readOnly ? 'info' : 'success'" size="small" effect="plain">
-        {{ state.readOnly ? '数据源：在线库（只读）' : '数据源：本地库' }}
-      </el-tag>
-      <el-button
-        v-if="!state.readOnly && hasSyncPerm()"
-        type="primary"
-        size="small"
-        @click="publishDialogVisible = true"
-      >
-        发布在线库
-      </el-button>
-    </div>
-    <div class="tree-wrap" v-if="state.dbLoaded">
-      <GenealogyTree
-        ref="treeRef"
-        :has-first-person="hasFirstPerson"
-        :readonly="state.readOnly"
-        @select="handleSelectPerson"
-        @add-spouse="handleAddSpouse"
-        @add-child="handleAddChild"
-        @add-first-person="handleAddFirstPerson"
-        @reorder-children="handleReorderChildren"
-        @open-db="handleOpenDb"
-        @save-db="handleSaveDb"
-        @save-as-db="handleSaveAsDb"
-        @gan-zhi-conversion="handleGanZhiConversion"
-      />
-    </div>
-
-    <!-- 人员详情抽屉（方案B：树占满整行，编辑器收入右侧抽屉） -->
-    <el-drawer
-      v-model="drawerVisible"
-      :title="state.selectedPerson ? `${state.selectedPerson.name}（${state.selectedPerson.generation || 1}世）` : '人员信息'"
-      size="520px"
-      destroy-on-close
-    >
-      <PersonEditor
-        :person="state.selectedPerson"
-        @saved="handlePersonSaved"
-        @deleted="handlePersonDeleted"
-        @view-person="handleViewPerson"
-      />
-    </el-drawer>
+    <!-- 常驻并排布局：左侧族谱树（2/3）+ 右侧人员详情（1/3），详情随选中人实时更新 -->
+    <el-row :gutter="20" class="main-content" v-if="state.dbLoaded">
+      <el-col :span="16" class="tree-col">
+        <div class="tree-wrap">
+          <GenealogyTree
+            ref="treeRef"
+            :has-first-person="hasFirstPerson"
+            :readonly="state.readOnly"
+            @select="handleSelectPerson"
+            @add-spouse="handleAddSpouse"
+            @add-child="handleAddChild"
+            @add-first-person="handleAddFirstPerson"
+            @reorder-children="handleReorderChildren"
+            @open-db="handleOpenDb"
+            @save-db="handleSaveDb"
+            @save-as-db="handleSaveAsDb"
+            @gan-zhi-conversion="handleGanZhiConversion"
+          >
+            <template #header-extra>
+              <div class="tree-header-extra">
+                <el-tag :type="state.readOnly ? 'info' : 'success'" size="small" effect="plain">
+                  {{ state.readOnly ? '数据源：在线库（只读）' : '数据源：本地库' }}
+                </el-tag>
+                <el-button
+                  v-if="!state.readOnly && hasSyncPerm()"
+                  type="primary"
+                  size="small"
+                  @click="publishDialogVisible = true"
+                >
+                  发布在线库
+                </el-button>
+              </div>
+            </template>
+          </GenealogyTree>
+        </div>
+      </el-col>
+      <el-col :span="8" class="detail-col">
+        <PersonEditor
+          :person="state.selectedPerson"
+          @saved="handlePersonSaved"
+          @deleted="handlePersonDeleted"
+          @view-person="handleViewPerson"
+        />
+      </el-col>
+    </el-row>
     
     <el-empty v-if="!state.dbLoaded" description="请先打开或创建数据库" :image-size="200">
       <template #description>
@@ -168,7 +169,7 @@
 </template>
 
 <script setup>
-import { ref, reactive, inject, computed, onMounted, watch } from 'vue'
+import { ref, reactive, inject, computed, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { FolderOpened, Download, Plus, Calendar } from '@element-plus/icons-vue'
 import GenealogyTree from '../components/GenealogyTree.vue'
@@ -180,12 +181,6 @@ import { authState, hasSyncPerm, refreshMe } from '../utils/auth'
 // 从全局状态获取数据库状态
 const { state, actions } = inject('store')
 const treeRef = ref(null)
-
-// 抽屉式详情：选中人员即打开，删除/清空选中即关闭
-const drawerVisible = ref(false)
-watch(() => state.selectedPerson, (p) => {
-  drawerVisible.value = !!p
-})
 
 // 检查是否存在始祖（第1代人员）
 const hasFirstPerson = computed(() => {
@@ -308,6 +303,13 @@ const handleAddPersonConfirm = async () => {
         GenealogyDB.addMarriage(husbandId, wifeId, marriageOrder, marriageType)
       } else if (addPersonType.value === 'child' && addPersonRelation.value) {
         GenealogyDB.addParentChild(addPersonRelation.value.id, newId, addPersonRelation.value.gender === 'M' ? 'father' : 'mother')
+        // 新增手填排行 → 反写树顺序（跨性别槽位不动，同性别组内定位）
+        if (newPerson.排行) {
+          const r = GenealogyDB.reorderByRank(newId, newPerson.排行, addPersonRelation.value.id)
+          if (r.ok && r.appliedRank && r.appliedRank !== newPerson.排行) {
+            ElMessage.info(`排行按同性别实际人数调整为「${r.appliedRank}」`)
+          }
+        }
       }
       
       // 实时保存到数据库
@@ -434,8 +436,6 @@ const handleSelectPerson = (person) => {
   // 树节点是加载时缓存的对象，改挂父母等操作后可能过期：以库内最新数据为准
   const fresh = person && person.id ? GenealogyDB.getPerson(person.id) : null
   actions.setSelectedPerson(fresh || person)
-  // 同一对象重复点击时 watch 不触发，显式打开抽屉
-  drawerVisible.value = true
 }
 
 // 添加始祖：在在线库只读模式下 = 新建本地数据库（在线库不受影响），随后可正常录入
@@ -515,19 +515,20 @@ const handleReorderChildren = async (data) => {
     return
   }
   const { parentId, fromIndex, toIndex } = data
-  console.log('处理排序:', { parentId, fromIndex, toIndex })
   try {
-    // 调用数据库方法重新排序
+    // 重排同父兄弟，并按性别重算写回 persons.排行
     GenealogyDB.reorderChildren(parentId, fromIndex, toIndex)
-    // 实时保存到数据库
     await GenealogyDB.saveFile()
-    console.log('排序保存成功')
-    // 重新加载树数据以反映新的顺序
+
+    // 详情面板若开着，刷新选中人以显示最新排行
+    if (state.selectedPerson && state.selectedPerson.id) {
+      const updated = GenealogyDB.getPerson(state.selectedPerson.id)
+      if (updated) actions.setSelectedPerson(updated)
+    }
+
     if (treeRef.value) {
-      // 延迟加载，确保数据库操作完成
       setTimeout(() => {
         treeRef.value.loadTreeData()
-        console.log('树数据重新加载')
         ElMessage.success('排序成功')
       }, 100)
     }
@@ -640,13 +641,6 @@ const ganZhiToSolar = (ganZhiStr) => {
   width: 100%;
 }
 
-.source-row {
-  padding: var(--space-2) var(--space-4) 0;
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-}
-
 .publish-meta {
   margin: 0;
   font-size: 13px;
@@ -671,6 +665,36 @@ const ganZhiToSolar = (ganZhiStr) => {
   gap: var(--space-2);
 }
 
+/* 数据源标签移入族谱树标题栏，紧贴标题右侧；按钮区推到最右 */
+.tree-header-extra {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-right: auto;
+  flex-wrap: wrap;
+}
+
+/* 常驻并排：左树（2/3）右详情（1/3）。
+ * 上下留白由外层统一控制（两栏组件自身 margin 归零），保证顶部对齐、底部等高且留出呼吸距离。 */
+.main-content {
+  flex: 1;
+  min-height: 0;
+  margin: 0 !important; /* 抵消 el-row 负 gutter，避免页面横向溢出 */
+  padding: var(--space-3) var(--space-4) var(--space-4);
+  box-sizing: border-box;
+}
+
+.main-content :deep(.el-col) {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.tree-col {
+  min-width: 0;
+}
+
 .tree-wrap {
   flex: 1;
   min-height: 0;
@@ -678,6 +702,31 @@ const ganZhiToSolar = (ganZhiStr) => {
 
 .tree-wrap :deep(.genealogy-tree) {
   height: 100%;
+  margin-top: 0; /* 顶部间距由 .main-content 统一给 */
+}
+
+.detail-col {
+  min-width: 0;
+}
+
+.detail-col :deep(.person-editor) {
+  height: 100%;
+  margin-top: 0; /* 顶部间距由 .main-content 统一给 */
+}
+
+/* 窄屏：改为上下堆叠，树固定高度、详情自然展开 */
+@media (max-width: 900px) {
+  .main-content :deep(.el-col) {
+    height: auto;
+  }
+  .tree-wrap {
+    height: 60vh;
+    flex: none;
+  }
+  .detail-col :deep(.person-editor) {
+    overflow-y: visible;
+    height: auto;
+  }
 }
 
 .empty-actions {

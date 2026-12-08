@@ -259,7 +259,7 @@ const handleSelectPhotosDir = async () => {
 }
 
 .logo {
-  color: #2d3a2d;
+  color: var(--color-ink);
   margin: 0;
   font-size: 24px;
   font-weight: 600;
@@ -279,7 +279,7 @@ const handleSelectPhotosDir = async () => {
 }
 
 .header-menu .el-menu-item {
-  color: #2d3a2d;
+  color: var(--color-ink);
   font-size: 16px;
   min-width: auto;
   padding: 0 16px;
@@ -308,7 +308,7 @@ const handleSelectPhotosDir = async () => {
   border-radius: 6px;
   padding: var(--space-1) var(--space-3) var(--space-1) var(--space-1);
   font-size: 14px;
-  color: #2d3a2d;
+  color: var(--color-ink);
   cursor: pointer;
   line-height: 1.5;
 }
@@ -348,7 +348,7 @@ const handleSelectPhotosDir = async () => {
   height: 60px;
   font-size: 16px;
   font-family: "Noto Serif SC", "Source Han Serif SC", "SimSun", serif;
-  color: #2d3a2d;
+  color: var(--color-ink);
   cursor: pointer;
   flex-shrink: 0;
 }
@@ -471,5 +471,53 @@ const handleSelectPhotosDir = async () => {
   display: flex;
   justify-content: flex-end;
   gap: 12px;
+}
+
+/* 窄屏顶栏：logo 与登录区固定，菜单区横向滚动，避免 7 项挤成一团 */
+@media (max-width: 900px) {
+  .header-content {
+    padding: 0 var(--space-3);
+    gap: var(--space-2);
+  }
+
+  .logo {
+    font-size: var(--text-lg);
+  }
+
+  .header-menu {
+    margin-left: 0;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
+  }
+
+  .header-menu::-webkit-scrollbar {
+    display: none;
+  }
+
+  .header-menu .el-menu-item {
+    padding: 0 var(--space-3);
+    font-size: var(--text-sm);
+    white-space: nowrap;
+  }
+
+  .auth-login-btn {
+    padding: 0 var(--space-2);
+    font-size: var(--text-sm);
+  }
+
+  .auth-name {
+    display: none;
+  }
+}
+
+@media (max-width: 560px) {
+  .logo {
+    font-size: var(--text-base);
+  }
+
+  .footer-content {
+    grid-template-columns: 1fr;
+  }
 }
 </style>

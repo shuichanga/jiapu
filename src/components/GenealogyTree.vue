@@ -2,6 +2,8 @@
   <div class="genealogy-tree">
     <div class="tree-header">
       <h3 class="section-title">族谱树</h3>
+      <!-- 标题右侧扩展位（如数据源标签），由父组件注入 -->
+      <slot name="header-extra"></slot>
       <div class="header-actions">
         <el-button type="primary" size="small" @click="$emit('open-db')">
           <el-icon><FolderOpened /></el-icon>

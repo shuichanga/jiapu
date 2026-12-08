@@ -132,7 +132,6 @@ const handleSelectSpouse = (spouse) => {
 
 // 拖动开始
 const handleDragStart = (event, child, index) => {
-  console.log('拖动开始:', { child: child.name, index })
   draggedNode.value = child
   draggedIndex.value = index
   event.dataTransfer.effectAllowed = 'move'
@@ -141,40 +140,25 @@ const handleDragStart = (event, child, index) => {
 
 // 拖动悬停
 const handleDragOver = (event) => {
-  console.log('拖动悬停')
   event.preventDefault()
   event.dataTransfer.dropEffect = 'move'
 }
 
-// 拖动放置
+// 拖动放置：同父兄弟调序，向上发出 reorder-children
 const handleDrop = (event, targetChild, targetIndex) => {
-  console.log('=== 拖动放置 ===')
-  console.log('targetChild:', targetChild)
-  console.log('targetIndex:', targetIndex)
-  console.log('draggedNode:', draggedNode.value)
-  console.log('draggedIndex:', draggedIndex.value)
-  console.log('props.node.id:', props.node.id)
-  console.log('props.node.name:', props.node.name)
-  console.log('props.node.children:', props.node.children)
-
   event.preventDefault()
 
   if (!draggedNode.value) {
-    console.log('draggedNode is null, ignoring drop')
     draggedIndex.value = -1
     return
   }
 
   if (draggedIndex.value !== targetIndex) {
-    const data = {
+    emit('reorder-children', {
       parentId: props.node.id,
       fromIndex: draggedIndex.value,
       toIndex: targetIndex
-    }
-    console.log('Emitting reorder-children:', data)
-    emit('reorder-children', data)
-  } else {
-    console.log('Same index, no reorder needed')
+    })
   }
 
   draggedNode.value = null

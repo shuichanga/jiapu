@@ -67,6 +67,15 @@ import { ElMessage } from 'element-plus'
 const { state, actions } = inject('store')
 const dbLoaded = computed(() => state.dbLoaded)
 
+/* 图表色板：从 main.css 的 design token 读取（ECharts 画在 canvas，不解析 var()，故取计算值） */
+const cssVar = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim()
+const palette = {
+  male: cssVar('--chart-male') || '#508674',
+  female: cssVar('--chart-female') || '#c49464',
+  grid: cssVar('--chart-grid') || '#e8f2ee',
+  axis: cssVar('--chart-axis') || 'var(--color-ink-muted)'
+}
+
 const stats = ref({
   totalPersons: 0,
   maleCount: 0,
@@ -133,11 +142,11 @@ const initLineChart = () => {
       data: xData,
       axisLine: {
         lineStyle: {
-          color: '#ccc'
+          color: palette.grid
         }
       },
       axisLabel: {
-        color: '#666'
+        color: palette.axis
       }
     },
     yAxis: {
@@ -151,11 +160,11 @@ const initLineChart = () => {
       },
       splitLine: {
         lineStyle: {
-          color: '#f0f0f0'
+          color: palette.grid
         }
       },
       axisLabel: {
-        color: '#666'
+        color: palette.axis
       }
     },
     series: [
@@ -223,8 +232,8 @@ const initGenderPie1 = () => {
           show: false
         },
         data: [
-          { value: stats.value.maleCount, name: '男', itemStyle: { color: '#1890ff' } },
-          { value: stats.value.femaleCount, name: '女', itemStyle: { color: '#f5222d' } }
+          { value: stats.value.maleCount, name: '男', itemStyle: { color: palette.male } },
+          { value: stats.value.femaleCount, name: '女', itemStyle: { color: palette.female } }
         ]
       }
     ]
@@ -262,8 +271,8 @@ const initGenderPie2 = () => {
           show: false
         },
         data: [
-          { value: stats.value.livingMaleCount, name: '男', itemStyle: { color: '#1890ff' } },
-          { value: stats.value.livingFemaleCount, name: '女', itemStyle: { color: '#f5222d' } }
+          { value: stats.value.livingMaleCount, name: '男', itemStyle: { color: palette.male } },
+          { value: stats.value.livingFemaleCount, name: '女', itemStyle: { color: palette.female } }
         ]
       }
     ]
@@ -343,7 +352,7 @@ onMounted(() => {
 
 .stat-label {
   font-size: 14px;
-  color: #7a8a7a;
+  color: var(--color-ink-muted);
   margin-top: 4px;
 }
 
@@ -359,7 +368,7 @@ onMounted(() => {
 .chart-header {
   font-weight: 600;
   font-size: 16px;
-  color: #2d3a2d;
+  color: var(--color-ink);
 }
 
 .line-chart {

@@ -151,25 +151,21 @@ const scrollToOrigin = () => {
 /* ===== Hero 区域 ===== */
 .hero-section {
   text-align: center;
-  padding: 10px var(--space-6) 60px;
-  min-height: 100vh;
+  padding: var(--space-6) var(--space-6) var(--space-8);
+  /* 主区已 margin-top:60px 让出固定顶栏，这里按剩余视口高度算，避免首屏多出一截 */
+  min-height: calc(100vh - 60px);
   display: flex;
   align-items: center;
   justify-content: center;
   position: relative;
-  
-  /* 确保占满整个视口宽度 */
-  width: 100vw;
-  margin-left: calc(-50vw + 50%);
-  
+  /* 主区已是全宽，无需 100vw + 负 margin 的 hack（窄屏会撑出横向滚动条） */
+  width: 100%;
+  overflow: hidden;
+
   /* 背景图片由设置表格 assets.bg 配置（模板内联绑定） */
   background-repeat: no-repeat;
   background-position: center center;
-  /* 确保背景图片占满整个屏幕宽度和高度 */
   background-size: cover;
-  
-  /* 背景模糊控制 - 可以调整 0px 到 20px */
-  backdrop-filter: blur(0px);
 }
 
 .hero-section::before {
@@ -192,7 +188,7 @@ const scrollToOrigin = () => {
   font-weight: 600;
   line-height: 1.3;
   margin-bottom: var(--space-4);
-  color: #2d3a2d;
+  color: var(--color-ink);
   font-family: "Noto Serif SC", "Source Han Serif SC", "SimSun", serif;
 }
 
@@ -205,15 +201,14 @@ const scrollToOrigin = () => {
 }
 
 .hero-desc {
-  font-size: 20px;
-  color: #6b7a6b;
+  font-size: var(--text-lg);
+  color: var(--color-ink-soft);
   line-height: 1.8;
-  margin-bottom: var(--space-6);
-  max-width: none;
-  margin-left: auto;
-  margin-right: auto;
-  margin-top:  var(--space-6);
-  white-space: nowrap;
+  margin: var(--space-6) auto 0;
+  max-width: 720px;
+  padding: 0 var(--space-4);
+  /* 窄屏允许折行，不再 nowrap 撑破容器 */
+  white-space: normal;
 }
 
 .hero-actions {
@@ -263,14 +258,14 @@ const scrollToOrigin = () => {
 .origin-text h3 {
   font-size: var(--text-xl);
   font-weight: 600;
-  color: #2d3a2d;
+  color: var(--color-ink);
   margin-bottom: var(--space-4);
   font-family: "Noto Serif SC", "Source Han Serif SC", "SimSun", serif;
 }
 
 .origin-text p {
   font-size: var(--text-base);
-  color: #5a6a5a;
+  color: var(--color-ink-soft);
   line-height: 1.8;
   margin-bottom: var(--space-4);
 }
@@ -312,7 +307,7 @@ const scrollToOrigin = () => {
 
 .origin-quote p {
   font-size: var(--text-lg);
-  color: #4a5a4a;
+  color: var(--color-ink-faint);
   font-style: italic;
   line-height: 1.6;
   margin-bottom: var(--space-2);
@@ -321,7 +316,7 @@ const scrollToOrigin = () => {
 
 .origin-quote span {
   font-size: var(--text-sm);
-  color: #7a8a7a;
+  color: var(--color-ink-muted);
 }
 
 /* ===== 通用标题 ===== */
@@ -333,14 +328,14 @@ const scrollToOrigin = () => {
 .section-title {
   font-size: 36px;
   font-weight: 600;
-  color: #2d3a2d;
+  color: var(--color-ink);
   margin-bottom: var(--space-2);
   font-family: "Noto Serif SC", "Source Han Serif SC", "SimSun", serif;
 }
 
 .section-subtitle {
   font-size: var(--text-base);
-  color: #7a8a7a;
+  color: var(--color-ink-muted);
 }
 
 /* ===== 核心功能 ===== */
@@ -400,13 +395,13 @@ const scrollToOrigin = () => {
 .feature-title {
   font-size: var(--text-base);
   font-weight: 600;
-  color: #2d3a2d;
+  color: var(--color-ink);
   margin-bottom: var(--space-2);
 }
 
 .feature-desc {
   font-size: var(--text-sm);
-  color: #7a8a7a;
+  color: var(--color-ink-muted);
   line-height: 1.6;
 }
 
