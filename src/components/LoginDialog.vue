@@ -2,8 +2,8 @@
 import { reactive, ref, computed, inject } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { User, Lock, Close } from '@element-plus/icons-vue'
-import { env } from '../utils/siteConfig'
+import { User, Lock } from '@element-plus/icons-vue'
+import { env, siteConfig } from '../utils/siteConfig'
 import { login, register } from '../utils/auth'
 
 /* 全局登录/注册灯箱：经典双面板滑动结构（双表单 absolute + 200% 提示层反向滑动）。
@@ -87,9 +87,6 @@ const submitRegister = () => doAuth(regForm, regFormRef.value, true)
     :show-close="false"
   >
     <div class="auth-container" :class="{ register: isRegister }">
-      <button class="auth-close" type="button" aria-label="关闭" @click="visible = false">
-        <el-icon :size="20"><Close /></el-icon>
-      </button>
 
       <!-- 左：登录表单（注册态整体滑出右侧） -->
       <section class="auth-form auth-login" aria-label="用户登录">
@@ -102,14 +99,14 @@ const submitRegister = () => doAuth(regForm, regFormRef.value, true)
           label-position="top"
           @submit.prevent="submitLogin"
         >
-          <el-form-item label="用户名" prop="username">
-            <el-input v-model="loginForm.username" placeholder="2-32 位字母/数字/下划线/中划线" :prefix-icon="User" />
+          <el-form-item prop="username">
+            <el-input v-model="loginForm.username" placeholder="用户名" :prefix-icon="User" />
           </el-form-item>
-          <el-form-item label="密码" prop="password">
+          <el-form-item prop="password">
             <el-input
               v-model="loginForm.password"
               type="password"
-              placeholder="至少 6 位"
+              placeholder="密码（至少 6 位）"
               :prefix-icon="Lock"
               show-password
               @keyup.enter="submitLogin"
@@ -132,14 +129,14 @@ const submitRegister = () => doAuth(regForm, regFormRef.value, true)
           label-position="top"
           @submit.prevent="submitRegister"
         >
-          <el-form-item label="用户名" prop="username">
-            <el-input v-model="regForm.username" placeholder="2-32 位字母/数字/下划线/中划线" :prefix-icon="User" />
+          <el-form-item prop="username">
+            <el-input v-model="regForm.username" placeholder="用户名（2-32 位字母/数字/下划线/中划线）" :prefix-icon="User" />
           </el-form-item>
-          <el-form-item label="密码" prop="password">
+          <el-form-item prop="password">
             <el-input
               v-model="regForm.password"
               type="password"
-              placeholder="至少 6 位"
+              placeholder="密码（至少 6 位）"
               :prefix-icon="Lock"
               show-password
               @keyup.enter="submitRegister"
@@ -155,14 +152,32 @@ const submitRegister = () => doAuth(regForm, regFormRef.value, true)
       <div class="auth-overlay" aria-hidden="true">
         <div class="auth-overlay-inner">
           <aside class="overlay-panel overlay-left">
-            <h3>已有账号？</h3>
-            <p>直接登录，继续使用族谱排版打印与导出功能。</p>
-            <el-button class="overlay-btn" @click="mode = 'login'">直接登录</el-button>
+            <div class="overlay-deco deco-fill" aria-hidden="true"></div>
+            <div class="overlay-deco deco-diamond" aria-hidden="true"></div>
+            <div class="overlay-deco deco-ring" aria-hidden="true"></div>
+            <header class="overlay-brandrow">
+              <img class="overlay-favicon" src="/favicon.ico" alt="" />
+              <span class="overlay-sitename">{{ siteConfig.copy?.siteName || '天下族谱' }}</span>
+            </header>
+            <div class="overlay-body">
+              <h3>已有账号？</h3>
+              <p>直接登录，继续使用族谱排版打印与导出功能。</p>
+              <el-button class="overlay-btn" @click="mode = 'login'">直接登录</el-button>
+            </div>
           </aside>
           <aside class="overlay-panel overlay-right">
-            <h3>还没有账号？</h3>
-            <p>注册一个账号，开通打印服务，随时排版导出族谱 PDF。</p>
-            <el-button class="overlay-btn" @click="mode = 'register'">前往注册</el-button>
+            <div class="overlay-deco deco-fill" aria-hidden="true"></div>
+            <div class="overlay-deco deco-diamond" aria-hidden="true"></div>
+            <div class="overlay-deco deco-ring" aria-hidden="true"></div>
+            <header class="overlay-brandrow">
+              <img class="overlay-favicon" src="/favicon.ico" alt="" />
+              <span class="overlay-sitename">{{ siteConfig.copy?.siteName || '天下族谱' }}</span>
+            </header>
+            <div class="overlay-body">
+              <h3>还没有账号？</h3>
+              <p>注册一个账号，开通打印服务，随时排版导出族谱 PDF。</p>
+              <el-button class="overlay-btn" @click="mode = 'register'">前往注册</el-button>
+            </div>
           </aside>
         </div>
       </div>
@@ -170,11 +185,26 @@ const submitRegister = () => doAuth(regForm, regFormRef.value, true)
   </el-dialog>
 </template>
 
-<style scoped>
-.login-dialog :deep(.el-dialog__body) {
-  padding: 0;
+<style>
+/* el-dialog 本体样式：custom class 透传在 .el-dialog 元素自身，scoped :deep 只命中后代，
+   故 dialog 根的 padding/圆角须用全局样式（teleport 到 body 后此类名唯一） */
+.login-dialog.el-dialog {
+  padding: 0 !important;
+  border-radius: 8px;
+  overflow: hidden;
 }
 
+.login-dialog .el-dialog__header,
+.login-dialog .el-dialog__footer {
+  display: none;
+}
+
+.login-dialog .el-dialog__body {
+  padding: 0 !important;
+}
+</style>
+
+<style scoped>
 .auth-container {
   position: relative;
   width: 100%;
@@ -183,39 +213,29 @@ const submitRegister = () => doAuth(regForm, regFormRef.value, true)
   background: #ffffff;
 }
 
-.auth-close {
-  position: absolute;
-  top: var(--space-3);
-  right: var(--space-3);
-  z-index: 200;
-  display: flex;
-  background: none;
-  border: none;
-  cursor: pointer;
-  color: var(--color-neutral-400);
-}
-
-.auth-close:hover {
-  color: var(--color-neutral-600);
-}
-
-/* 双表单：各占 50%，注册态登录表单滑出、注册表单滑入 */
+/* 双表单：宽 60%（1:1.5），注册态滑到右侧 40% 起（平移 66.67% 自宽 = 容器 40%） */
 .auth-form {
   position: absolute;
   top: 0;
   left: 0;
-  width: 50%;
+  width: 60%;
   height: 100%;
   display: flex;
   flex-direction: column;
   justify-content: center;
-  padding: var(--space-6) var(--space-7);
+  padding: var(--space-6) var(--space-8);
   overflow: hidden;
-  transition: transform 0.3s ease-in-out, opacity 0.3s ease-in-out;
+  transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 .auth-form :deep(.el-form) {
   width: 100%;
+  max-width: 320px;
+  margin: 0 auto;
+}
+
+.auth-form :deep(.el-form-item) {
+  margin-bottom: var(--space-4);
 }
 
 .auth-login {
@@ -231,30 +251,31 @@ const submitRegister = () => doAuth(regForm, regFormRef.value, true)
 }
 
 .auth-container.register .auth-login {
-  transform: translateX(100%);
+  transform: translateX(66.67%);
 }
 
 .auth-container.register .auth-register {
-  transform: translateX(100%);
+  transform: translateX(66.67%);
   opacity: 1;
   z-index: 5;
   pointer-events: auto;
 }
 
 /* 提示层：容器 50% 换位，内层 200% 双面板反向平移（经典 sliding overlay） */
+/* 提示层：占容器 40%（1:1.5），注册态滑到左端（平移 150% 自宽 = 容器 60%）；内层 200% 双面板反向平移 */
 .auth-overlay {
   position: absolute;
   top: 0;
-  left: 50%;
-  width: 50%;
+  left: 60%;
+  width: 40%;
   height: 100%;
   z-index: 100;
   overflow: hidden;
-  transition: transform 0.3s ease-in-out;
+  transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 .auth-container.register .auth-overlay {
-  transform: translateX(-100%);
+  transform: translateX(-150%);
 }
 
 .auth-overlay-inner {
@@ -262,7 +283,7 @@ const submitRegister = () => doAuth(regForm, regFormRef.value, true)
   width: 200%;
   height: 100%;
   left: -100%;   /* 默认显示 inner 右半（「还没有账号？」，登录态提示） */
-  transition: transform 0.3s ease-in-out;
+  transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 /* 注册态：容器滑到左半，inner 右移一个容器宽，视野切到 inner 左半（「已有账号？」） */
@@ -277,12 +298,77 @@ const submitRegister = () => doAuth(regForm, regFormRef.value, true)
   height: 100%;
   display: flex;
   flex-direction: column;
-  justify-content: center;
-  align-items: center;
   text-align: center;
-  padding: var(--space-6);
-  background: var(--color-primary);
+  overflow: hidden;
+  /* 参考图：主题色系对角渐变 */
+  background: linear-gradient(135deg, #47836e 0%, #5f9d86 55%, #7fb8a0 100%);
   color: #ffffff;
+}
+
+/* 低透明度几何装饰（参考图圆/菱形散布） */
+.overlay-deco {
+  position: absolute;
+  pointer-events: none;
+}
+
+.deco-fill {
+  left: -48px;
+  bottom: -48px;
+  width: 160px;
+  height: 160px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.deco-diamond {
+  right: var(--space-6);
+  top: var(--space-8);
+  width: 16px;
+  height: 16px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.14);
+  transform: rotate(45deg);
+}
+
+.deco-ring {
+  right: var(--space-8);
+  bottom: var(--space-7);
+  width: 12px;
+  height: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  border-radius: 50%;
+}
+
+/* 左上角品牌行：小图标 + 站名（参考图 Digprelia 版式） */
+.overlay-brandrow {
+  position: absolute;
+  top: var(--space-4);
+  left: var(--space-4);
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.overlay-favicon {
+  display: block;
+  width: 20px;
+  height: 20px;
+  border-radius: 4px;
+}
+
+.overlay-sitename {
+  color: rgba(255, 255, 255, 0.92);
+  font-size: var(--text-xs);
+  letter-spacing: 0.05em;
+}
+
+.overlay-body {
+  position: relative;
+  margin: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: var(--space-6) var(--space-5);
 }
 
 .overlay-left {
@@ -304,12 +390,14 @@ const submitRegister = () => doAuth(regForm, regFormRef.value, true)
   line-height: 1.6;
   color: rgba(255, 255, 255, 0.85);
   margin: 0 0 var(--space-5);
+  max-width: 200px;
 }
 
 .overlay-panel .overlay-btn {
   background: transparent;
   border: 1px solid rgba(255, 255, 255, 0.7);
   color: #ffffff;
+  border-radius: 999px;
 }
 
 .overlay-panel .overlay-btn:hover {
@@ -323,16 +411,25 @@ const submitRegister = () => doAuth(regForm, regFormRef.value, true)
   font-weight: 600;
   color: var(--color-neutral-900);
   margin: 0 0 var(--space-2);
+  text-align: center;
+  font-family: 'Noto Serif SC', 'Source Han Serif SC', 'SimSun', serif;
 }
 
 .auth-sub {
   font-size: var(--text-sm);
   color: var(--color-neutral-500);
   margin: 0 0 var(--space-5);
+  text-align: center;
 }
 
 .auth-submit {
-  width: 100%;
+  /* 与绿板按钮同大：宽随文字自适应、水平居中 */
+  width: auto;
+  display: block;
+  margin: 0 auto;
+  padding-left: var(--space-6);
+  padding-right: var(--space-6);
+  border-radius: 999px;
 }
 
 @media (max-width: 640px) {
