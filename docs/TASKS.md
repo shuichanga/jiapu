@@ -3,6 +3,12 @@
 > 规则：任务完成由用户决策后更新状态；已完成记录保留 1 周，超期清除。
 > 详细背景另见 `D:\AI_biancheng\jiapu-api\docs\HANDOFF.md`「新任务线」节。
 
+## 接续指引（2026-12-08，最新状态看这两条线）
+
+- **任务线 8（已验收，2026-12-08 已推送）**：吊线图居中/缩放修复。改动在 `src/components/FamilyChart.vue`（补 worldStyle computed + fitView 留白 56px）。
+- **任务线 7（阻塞中）**：支付宝 Vibe Pay 签约待生效 + 应用 2021007131656244 待审核上线；上线后做 e7 生产参数替换。其余子项（e1/e2/e3/e4/e6/e8）均已完成。
+- 顶部「当前任务线：前端 UI 重构 + 谱牒字段补全」及其任务清单为**历史线**（全部已验收），勿再据此排期。
+
 ## 当前任务线：前端 UI 重构 + 谱牒字段补全
 
 定案（用户已拍板）：
@@ -142,6 +148,8 @@ engineAdapter 零导入纯函数，label/note 渲染时实时计算不进库，�
 | p3 | Account.vue：头像上传（canvas 居中裁方 192px JPEG ≈15-40KB，服务端限 60KB）+ 昵称 inline 编辑（空=清除）+ 修改密码卡片 | 已完成 |
 | p4 | App.vue 顶栏头像图优先/首字回退，显示名 昵称‖用户名 | 已完成 |
 
+推送确认（2026-12-08）：jiapu（a31a087/fefdb8d/41b6198）与 jiapu-api（ac0854f）均已在远端，无未推送提交。
+
 改动（2026-12-08）：
 - jiapu-api：src/auth/service.js（updateProfile/changePassword/me/login）、src/pay/router.js、node-functions/[[default]].js（各加 POST /api/auth/profile、/api/auth/password）
 - jiapu：src/utils/auth.js、src/views/Account.vue、src/App.vue
@@ -157,9 +165,34 @@ engineAdapter 零导入纯函数，label/note 渲染时实时计算不进库，�
 | m1 | 品牌区：左上角品牌行（20px favicon + 动态站名），绿渐变底（#47836e→#7fb8a0 对角）+ 低透明度几何装饰（左下圆/右上菱/右下环） | 已验收 |
 | m2 | 布局：绿板:表单 = **1:1.5**（40%/60%），注册态平移量按自宽重算（表单 66.67%、overlay -150%） | 已验收 |
 | m3 | 表单：标题/副文案居中（衬线+竖条装饰已按批注去除）、label 移入 placeholder（登录态用户名仅「用户名」）、表单限宽 320px 居中、按钮 pill 自宽居中与绿板按钮同大 | 已验收 |
-| m4 | 弹窗本体：8px 圆角、白边根因修复（dialog custom class 在根元素自身，scoped :deep 命中不了 → dialog 样式移全局块）、无关闭按钮 | 已验收 |
+| m4 | 弹窗本体：8px 圆角、白边根因修复（dialog custom class 在根元素自身，scoped :deep 命中不了 → dialog 样式移全局块）、无关闭按钮 | 已验收（推送确认见任务线5） |
 
-改动（2026-12-08，仅 src/components/LoginDialog.vue）：
+## 当前任务线 7：支付宝 Vibe Pay 开通 + 后端上线（进行中，2026-12-08）
+
+| 项 | 内容 | 状态 |
+|----|------|------|
+| e1 | 后端 jiapu-api 上线 api.shuichanga.cn（EdgeOne Node Functions，handler 模式无 express） | ✅ 已上线 |
+| e2 | 存储切 Blob（@edgeone/pages-blob，命名空间 jiapu-data，KV 桥已弃用删除） | ✅ |
+| e3 | 支付链路沙箱联调（下单/查单/回跳/自动开通 perm.print） | ✅ |
+| e4 | AUTH（登录/会话/权限）+ /admin 管理后台（ADMIN_TOKEN 登录、权限管理、手工兜底开通、退款关单） | ✅ |
+| e5 | Vibe Pay 开通：类目「在线工具 A0003_B0112」签约已提交待生效；应用 2021007131656244 已提审待上线 | ⏳ 等支付宝 |
+| e6 | SYNC 模块（在线库 .db Blob 上传/经 /api/db/online 下发） | ✅ 已实现并部署（2026-12-08 核实：后端 uploadOnlineDb/downloadOnlineDb/getOnlineDbMeta + /api/sync/db 读写 + 管理后台「授予同步权限」；前端 Management.vue 发布对话框：选代数范围→exportSubsetDb→整库替换。发布按钮仅在本地库模式 + hasSyncPerm 时显示） |
+| e7 | 生产参数替换（APPID 2021007131656244 + 应用私钥 + 支付宝公钥 + 生产网关 openapi.alipay.com，EdgeOne 环境变量） | ⏳ 等应用上线 |
+| e8 | 前端支付/权限接线（Pay.vue 未登录拦截 + Authorization Bearer 下单 + 成功后 refreshMe 刷权限，已实现） | ✅ 已核对 |
+
+## 当前任务线 8：吊线图居中/缩放修复（已验收，2026-12-08 已推送）
+
+用户报：树贴左上、顶部无呼吸空间、缩放无效。根因：**模板绑定了 `:style="worldStyle"` 但组件从未定义该 computed**——scale/tx/ty 只改数字无任何渲染效果（滚轮缩放/重置按钮全部失效的统一根因）。
+
+改动（2026-12-08，仅 src/components/FamilyChart.vue）：
+- 补 worldStyle computed：`translate(tx,ty) scale(s)` + `transformOrigin: '0 0'`（fit 公式按左上推导）
+- fitView 加呼吸空间：四周留白 ≥56px（avail = rect - 2*56）再等比适配，树主体水平垂直双居中
+- 滚轮缩放（围绕指针）/拖拽平移/重置 既有逻辑不变，绑定修复后自然生效
+- 自测：build 通过；浏览器实测三项 PASS（水平居中差 1px、顶部留白 248px、滚轮围绕光标缩放、重置还原）
+
+关键事实：后端环境变量（沙箱期）ALIPAY_APP_ID=9021000173664878、私钥拆 KEY/KEY_2 两段、网关 sandbox、CORS_ORIGIN=rao.shuichanga.cn,zupu.shuichanga.cn、PUBLIC_BASE_URL=https://api.shuichanga.cn、ADMIN_TOKEN 用户自设。平台坑记录：Node Functions 产物含 express 会强制 Express 模式且 POST body 挂起 → 入口必须 handler 模式 + 自带轻路由；含中文用户名的 %LOCALAPPDATA% 路径会让 jq --slurpfile 失败 → 调 Skill runtime 命令时 LOCALAPPDATA=C:\eo-local（junction）。公版 zupu 曾部署滞后（旧构建），2026-12-08 用户重新部署已生效。
+
+补充（2026-12-08，任务线 6 登录灯箱收尾，仅 src/components/LoginDialog.vue）：
 - 滑动机制保持经典双面板结构不变；全部为视觉/布局层修改
 - 关键教训：**el-dialog 的 custom class 挂在 .el-dialog 元素自身**，scoped `:deep()` 只命中后代——dialog 根样式（padding/圆角/overflow）必须写全局 style 块
 - 关键教训：**translateX 百分比按元素自身宽计算**——面板宽度比例一旦改动，所有平移量必须按 自宽↔容器宽 换算重算，否则面板滑不到位/滑出边界

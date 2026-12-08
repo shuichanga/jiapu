@@ -123,6 +123,12 @@ const scale = ref(1)
 const tx = ref(0)
 const ty = ref(0)
 
+/* 世界变换：fit/缩放/拖拽都改 scale/tx/ty，经此绑定生效（transform-origin 必须左上，fit 公式按左上推导） */
+const worldStyle = computed(() => ({
+  transform: `translate(${tx.value}px, ${ty.value}px) scale(${scale.value})`,
+  transformOrigin: '0 0'
+}))
+
 /* 交互状态：hover 高亮父子线；点击珠（含配偶珠）弹人员卡 */
 const hoverId = ref(null)
 const cardId = ref(null)
@@ -504,7 +510,11 @@ function zoomOut() {
 function fitView() {
   if (!viewportRef.value || !hasData.value) return
   const rect = viewportRef.value.getBoundingClientRect()
-  const s = Math.min(rect.width / worldW.value, rect.height / worldH.value, 1) * 0.95
+  /* 四周呼吸空间：上下留白 ≥ VIEW_PAD，树主体水平垂直双居中 */
+  const VIEW_PAD = 56
+  const availW = Math.max(120, rect.width - VIEW_PAD * 2)
+  const availH = Math.max(120, rect.height - VIEW_PAD * 2)
+  const s = Math.min(availW / worldW.value, availH / worldH.value, 1)
   scale.value = Math.max(0.15, s)
   tx.value = (rect.width - worldW.value * scale.value) / 2
   ty.value = (rect.height - worldH.value * scale.value) / 2
