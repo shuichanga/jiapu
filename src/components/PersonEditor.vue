@@ -1,31 +1,20 @@
 <template>
   <div class="person-editor">
     <div class="editor-header">
-      <h3 class="section-title">人员信息</h3>
+      <h3 class="section-title">人员信息<span v-if="person" class="header-person"> · {{ person.name }}</span></h3>
       <div class="header-actions" v-if="person && !readOnly">
-        <el-button type="primary" @click="handleSave" :loading="saving">保存</el-button>
-        <el-button type="danger" @click="handleDelete" :disabled="!person.id">删除</el-button>
+        <el-button type="primary" size="small" @click="handleSave" :loading="saving">保存</el-button>
+        <el-button type="danger" size="small" plain @click="handleDelete" :disabled="!person.id">删除</el-button>
       </div>
+      <span v-else-if="readOnly" class="readonly-badge">只读</span>
     </div>
-    
-    <template v-if="person">
-      <!-- 分组锚点 -->
-      <nav class="group-chips" aria-label="表单分组导航">
-        <button
-          v-for="g in groupChips"
-          :key="g.key"
-          type="button"
-          class="group-chip"
-          :class="{ active: openGroups[g.key] }"
-          @click="expandAndScroll(g.key)"
-        >{{ g.label }}</button>
-      </nav>
 
+    <template v-if="person">
       <el-form
         ref="formRef"
         :model="form"
         :rules="rules"
-        label-width="120px"
+        label-position="top"
         class="editor-form"
       >
         <!-- ① 基本信息 -->
@@ -57,8 +46,12 @@
         </div>
       </el-form-item>
 
-      <el-form-item label="姓名" prop="name">
-        <el-input v-model="form.name" placeholder="请输入姓名" />
+      <el-form-item label="谱名" prop="name">
+        <el-input v-model="form.name" placeholder="谱面显示名，如：文渊公" />
+      </el-form-item>
+
+      <el-form-item label="名讳" prop="hui">
+        <el-input v-model="form.hui" placeholder="行传用本名，如：文渊（可不填）" />
       </el-form-item>
       
       <el-form-item label="性别" prop="gender">
@@ -146,7 +139,69 @@
           坐标: {{ form.tomb_lng.toFixed(6) }}, {{ form.tomb_lat.toFixed(6) }}
         </div>
       </el-form-item>
-      
+
+          </div>
+        </section>
+
+        <!-- ③ 婚姻子女 -->
+        <section class="editor-group" id="grp-marriage" :class="{ open: openGroups.marriage }">
+          <button type="button" class="group-header" :aria-expanded="openGroups.marriage" @click="toggleGroup('marriage')">
+            <span class="group-title">婚姻子女</span>
+            <el-icon class="group-arrow"><ArrowDown /></el-icon>
+          </button>
+          <div class="group-body" v-show="openGroups.marriage">
+            <template v-if="person.id">
+              <h4 class="subsection-title">配偶信息</h4>
+              <div class="spouses-list">
+                <div v-for="(spouse, index) in spouses" :key="spouse.id" class="spouse-item">
+                  <el-tag size="large">{{ spouse.marriage_type || (spouse.marriage_order === 1 ? '原配' : `继配${spouse.marriage_order}`) }}</el-tag>
+                  <span class="spouse-name">{{ spouse.name }}</span>
+                  <el-select
+                    v-if="!readOnly"
+                    class="spouse-type-select"
+                    size="small"
+                    :model-value="spouse.marriage_type || ''"
+                    placeholder="婚配类型"
+                    clearable
+                    @change="(val) => handleMarriageTypeChange(spouse, val)"
+                  >
+                    <el-option label="元配" value="元配" />
+                    <el-option label="继配" value="继配" />
+                    <el-option label="招赘" value="招赘" />
+                    <el-option label="入赘" value="入赘" />
+                  </el-select>
+                  <el-button size="small" @click="viewPerson(spouse.id)">查看</el-button>
+                </div>
+              </div>
+
+              <h4 class="subsection-title">子女信息</h4>
+              <div class="children-list">
+                <div v-for="child in children" :key="child.id" class="child-item">
+                  <el-icon :class="child.gender">
+                    <Male v-if="child.gender === 'M'" />
+                    <Female v-else />
+                  </el-icon>
+                  <span class="child-name">{{ child.name }}</span>
+                  <el-button size="small" @click="viewPerson(child.id)">查看</el-button>
+                </div>
+                <el-empty v-if="children.length === 0" description="暂无子女" :image-size="60" />
+              </div>
+
+              <div class="possible-children-section" v-if="form.gender === 'F' && showChildSelection">
+                <h5 class="possible-children-title">添加子女</h5>
+                <div class="possible-children-list">
+                  <div v-for="child in possibleChildren" :key="child.id" class="possible-child-item">
+                    <el-icon :class="child.gender">
+                      <Male v-if="child.gender === 'M'" />
+                      <Female v-else />
+                    </el-icon>
+                    <span class="child-name">{{ child.name }}</span>
+                    <el-button size="small" type="primary" @click="addChildToMother(child.id)">添加为子女</el-button>
+                  </div>
+                </div>
+              </div>
+            </template>
+            <p v-else class="group-hint">保存人员后，可在此维护配偶与子女信息。</p>
           </div>
         </section>
 
@@ -271,71 +326,9 @@
           </div>
         </section>
       </el-form>
-
-      <!-- ③ 婚姻子女 -->
-      <section class="editor-group" id="grp-marriage" :class="{ open: openGroups.marriage }">
-        <button type="button" class="group-header" :aria-expanded="openGroups.marriage" @click="toggleGroup('marriage')">
-          <span class="group-title">婚姻子女</span>
-          <el-icon class="group-arrow"><ArrowDown /></el-icon>
-        </button>
-        <div class="group-body" v-show="openGroups.marriage">
-          <template v-if="person.id">
-            <h4 class="subsection-title">配偶信息</h4>
-            <div class="spouses-list">
-              <div v-for="(spouse, index) in spouses" :key="spouse.id" class="spouse-item">
-                <el-tag size="large">{{ spouse.marriage_type || (spouse.marriage_order === 1 ? '原配' : `继配${spouse.marriage_order}`) }}</el-tag>
-                <span class="spouse-name">{{ spouse.name }}</span>
-                <el-select
-                  v-if="!readOnly"
-                  class="spouse-type-select"
-                  size="small"
-                  :model-value="spouse.marriage_type || ''"
-                  placeholder="婚配类型"
-                  clearable
-                  @change="(val) => handleMarriageTypeChange(spouse, val)"
-                >
-                  <el-option label="元配" value="元配" />
-                  <el-option label="继配" value="继配" />
-                  <el-option label="招赘" value="招赘" />
-                  <el-option label="入赘" value="入赘" />
-                </el-select>
-                <el-button size="small" @click="viewPerson(spouse.id)">查看</el-button>
-              </div>
-            </div>
-
-            <h4 class="subsection-title">子女信息</h4>
-            <div class="children-list">
-              <div v-for="child in children" :key="child.id" class="child-item">
-                <el-icon :class="child.gender">
-                  <Male v-if="child.gender === 'M'" />
-                  <Female v-else />
-                </el-icon>
-                <span class="child-name">{{ child.name }}</span>
-                <el-button size="small" @click="viewPerson(child.id)">查看</el-button>
-              </div>
-              <el-empty v-if="children.length === 0" description="暂无子女" :image-size="60" />
-            </div>
-
-            <div class="possible-children-section" v-if="form.gender === 'F' && showChildSelection">
-              <h5 class="possible-children-title">添加子女</h5>
-              <div class="possible-children-list">
-                <div v-for="child in possibleChildren" :key="child.id" class="possible-child-item">
-                  <el-icon :class="child.gender">
-                    <Male v-if="child.gender === 'M'" />
-                    <Female v-else />
-                  </el-icon>
-                  <span class="child-name">{{ child.name }}</span>
-                  <el-button size="small" type="primary" @click="addChildToMother(child.id)">添加为子女</el-button>
-                </div>
-              </div>
-            </div>
-          </template>
-          <p v-else class="group-hint">保存人员后，可在此维护配偶与子女信息。</p>
-        </div>
-      </section>
     </template>
 
-    <el-empty v-else description="请选择或添加人员" />
+    <el-empty v-else description="点击左侧族谱树中的人名查看" />
 
     <!-- 字辈管理对话框 -->
     <ZibeiManager v-model="showZibeiManager" @saved="handleZibeiSaved" />
@@ -351,7 +344,7 @@
 </template>
 
 <script setup>
-import { ref, reactive, watch, computed, inject, onMounted, nextTick } from 'vue'
+import { ref, reactive, watch, computed, inject, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { User, Male, Female, ArrowDown } from '@element-plus/icons-vue'
 import { GenealogyDB } from '../utils/db'
@@ -371,25 +364,12 @@ const emit = defineEmits(['saved', 'deleted', 'view-person'])
 const { state: storeState } = inject('store')
 const readOnly = computed(() => storeState.readOnly)
 
-// 分组折叠状态与锚点
-const groupChips = [
-  { key: 'basic', label: '① 基本信息' },
-  { key: 'life', label: '② 生卒葬' },
-  { key: 'marriage', label: '③ 婚姻子女' },
-  { key: 'inherit', label: '④ 出继兼祧' },
-  { key: 'career', label: '⑤ 履历简介' }
-]
+// 分组折叠状态：切换人员时重置为仅展开「基本信息」
 const openGroups = reactive({ basic: true, life: false, marriage: false, inherit: false, career: false })
+const resetGroups = () => Object.keys(openGroups).forEach((k) => { openGroups[k] = k === 'basic' })
 
 const toggleGroup = (key) => {
   openGroups[key] = !openGroups[key]
-}
-
-const expandAndScroll = (key) => {
-  openGroups[key] = true
-  nextTick(() => {
-    document.getElementById(`grp-${key}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-  })
 }
 
 const formRef = ref(null)
@@ -400,6 +380,7 @@ const photoUrl = ref('')
 
 const form = reactive({
   name: '',
+  hui: '',
   gender: 'M',
   generation: 1,
   birth_date: null,
@@ -431,7 +412,7 @@ const form = reactive({
 })
 
 const rules = {
-  name: [{ required: true, message: '请输入姓名', trigger: 'blur' }],
+  name: [{ required: true, message: '请输入谱名', trigger: 'blur' }],
   gender: [{ required: true, message: '请选择性别', trigger: 'change' }]
 }
 
@@ -501,6 +482,7 @@ const loadPossibleChildren = (personId) => {
 const resetForm = () => {
   Object.assign(form, {
     name: '',
+    hui: '',
     gender: 'M',
     generation: 1,
     birth_date: null,
@@ -706,6 +688,8 @@ const savePhotoToDb = async (originalFile, thumbnailDataUrl, personName, timesta
 
 // 监听人员变化
 watch(() => props.person, async (newPerson) => {
+  // 切换人员时折叠状态归位，避免沿用上一人的展开布局
+  resetGroups()
   // 加载字辈选项
   loadZibeiOptions()
   // 加载本生父/兼祧候选
@@ -756,6 +740,7 @@ watch(() => props.person, async (newPerson) => {
     
     Object.assign(form, {
       name: newPerson.name || '',
+      hui: newPerson.hui || '',
       gender: newPerson.gender || 'M',
       generation: newPerson.generation || 1,
       birth_date: newPerson.birth_date || null,
@@ -1015,13 +1000,36 @@ const addChildToMother = async (childId) => {
   margin-top: var(--space-3);
 }
 
+/* 标题栏 sticky 常驻：盒模型与族谱树 .tree-header 完全一致（无顶部 padding/负 margin），
+   保证两栏标题同高、下沿齐平；伪元素向上左右延伸白色背景，滚动时常驻不露内容 */
 .editor-header {
+  position: sticky;
+  top: 0;
+  z-index: 5;
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: var(--space-4);
-  padding-bottom: var(--space-3);
-  border-bottom: 2px solid var(--color-primary);
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
+  padding-bottom: var(--space-2);
+  background: white;
+  border-bottom: 1px solid var(--color-neutral-200);
+}
+
+.editor-header::before {
+  content: '';
+  position: absolute;
+  top: calc(-1 * var(--space-4));
+  left: calc(-1 * var(--space-4));
+  right: calc(-1 * var(--space-4));
+  height: var(--space-4);
+  background: white;
+}
+
+.header-actions {
+  display: flex;
+  gap: var(--space-2);
+  flex-shrink: 0;
 }
 
 .section-title {
@@ -1031,36 +1039,22 @@ const addChildToMother = async (childId) => {
   color: var(--color-neutral-900);
 }
 
-.editor-form {
-  max-width: 600px;
+.header-person {
+  font-size: var(--text-base);
+  font-weight: 400;
+  color: var(--color-neutral-600);
 }
 
-.group-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  margin-bottom: var(--space-3);
-}
-
-.group-chip {
-  padding: var(--space-1) var(--space-3);
+.readonly-badge {
   font-size: var(--text-xs);
   color: var(--color-neutral-600);
-  background: var(--color-neutral-50);
-  border: 1px solid var(--color-neutral-200);
-  border-radius: 6px;
-  cursor: pointer;
+  background: var(--color-neutral-100);
+  border-radius: 4px;
+  padding: 2px var(--space-2);
 }
 
-.group-chip:hover {
-  border-color: var(--color-primary);
-  color: var(--color-primary);
-}
-
-.group-chip.active {
-  background: var(--color-primary);
-  border-color: var(--color-primary);
-  color: #ffffff;
+.editor-form {
+  width: 100%;
 }
 
 .editor-group {
@@ -1274,21 +1268,25 @@ const addChildToMother = async (childId) => {
 
 .tomb-address-row {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--space-2);
   align-items: center;
 }
 
 .tomb-address-row .el-input {
   flex: 1;
+  min-width: 160px;
 }
 
 .public-row {
   display: flex;
-  gap: var(--space-1);
+  flex-wrap: wrap;
+  gap: var(--space-2);
 }
 
 .public-row .el-input {
   flex: 1;
+  min-width: 140px;
 }
 
 .bf-jt-select {
@@ -1297,12 +1295,14 @@ const addChildToMother = async (childId) => {
 
 .zibei-paihing-row {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--space-2);
 }
 
 .zibei-paihing-row .el-select,
 .zibei-paihing-row .el-input {
   flex: 1;
+  min-width: 120px;
 }
 
 .zibei-paihing-row .el-button {
@@ -1315,7 +1315,7 @@ const addChildToMother = async (childId) => {
 
 .coord-hint {
   font-size: var(--text-sm);
-  color: #6b7280;
+  color: var(--color-neutral-500);
   margin-top: var(--space-1);
 }
 </style>

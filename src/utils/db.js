@@ -15,6 +15,7 @@ function runCreateTables(target) {
     CREATE TABLE IF NOT EXISTS persons (
       id TEXT PRIMARY KEY,
       name TEXT NOT NULL,
+      hui TEXT,
       gender TEXT NOT NULL,
       generation INTEGER DEFAULT 1,
       birth_date TEXT,
@@ -481,6 +482,7 @@ export const GenealogyDB = {
       // 检查并添加缺失的列
       const requiredColumns = [
         { name: 'zibei', sql: 'ALTER TABLE persons ADD COLUMN zibei TEXT' },
+        { name: 'hui', sql: 'ALTER TABLE persons ADD COLUMN hui TEXT' },
         { name: 'age_at_death', sql: 'ALTER TABLE persons ADD COLUMN age_at_death INTEGER' },
         { name: 'burial_place', sql: 'ALTER TABLE persons ADD COLUMN burial_place TEXT' },
         { name: 'tomb_address', sql: 'ALTER TABLE persons ADD COLUMN tomb_address TEXT' },
@@ -549,11 +551,12 @@ export const GenealogyDB = {
     const now = new Date().toISOString()
 
     db.run(`
-      INSERT INTO persons (id, name, gender, generation, birth_date, death_date, age_at_death, burial_place, tomb_address, tomb_lng, tomb_lat, zibei, zi, hao, 排行, father_id, mother_id, bf_id, jt_id, parent_relationship, family_relationship, occupation, official_title, education, achievements, evaluation, bio, photo_path, shang, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO persons (id, name, hui, gender, generation, birth_date, death_date, age_at_death, burial_place, tomb_address, tomb_lng, tomb_lat, zibei, zi, hao, 排行, father_id, mother_id, bf_id, jt_id, parent_relationship, family_relationship, occupation, official_title, education, achievements, evaluation, bio, photo_path, shang, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `, [
       id,
       person.name || null,
+      person.hui || null,
       person.gender || null,
       person.generation || 1,
       person.birth_date || null,
@@ -597,10 +600,11 @@ export const GenealogyDB = {
 
     db.run(`
       UPDATE persons
-      SET name = ?, gender = ?, generation = ?, birth_date = ?, death_date = ?, age_at_death = ?, burial_place = ?, tomb_address = ?, tomb_lng = ?, tomb_lat = ?, zibei = ?, zi = ?, hao = ?, 排行 = ?, father_id = ?, mother_id = ?, bf_id = ?, jt_id = ?, parent_relationship = ?, family_relationship = ?, occupation = ?, official_title = ?, education = ?, achievements = ?, evaluation = ?, bio = ?, photo_path = ?, shang = ?, updated_at = ?
+      SET name = ?, hui = ?, gender = ?, generation = ?, birth_date = ?, death_date = ?, age_at_death = ?, burial_place = ?, tomb_address = ?, tomb_lng = ?, tomb_lat = ?, zibei = ?, zi = ?, hao = ?, 排行 = ?, father_id = ?, mother_id = ?, bf_id = ?, jt_id = ?, parent_relationship = ?, family_relationship = ?, occupation = ?, official_title = ?, education = ?, achievements = ?, evaluation = ?, bio = ?, photo_path = ?, shang = ?, updated_at = ?
       WHERE id = ?
     `, [
       person.name || null,
+      person.hui || null,
       person.gender || null,
       person.generation,
       person.birth_date || null,
@@ -1108,6 +1112,7 @@ export const GenealogyDB = {
     const node = {
       id: person.id,
       name: person.name,
+      hui: person.hui,
       gender: person.gender,
       generation: person.generation,
       birth_date: person.birth_date,
