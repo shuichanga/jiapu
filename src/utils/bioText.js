@@ -1,0 +1,82 @@
+/* ================================================================
+ * 行传拼接（乙·时序顺叙）—— 打印（engineAdapter）与表单实时预览（PersonEditor）共用同一份实现，
+ * 避免两处逻辑漂移。纯函数：不访问全局库，父亲对象由调用方传入。
+ *
+ *   起首：男丁「公讳hui，字zi，号hao。」（hui 缺则省略公讳段）；
+ *         女眷借父谱名/名讳定位「某公讳某之女」，父不可考用本人谱名。
+ *   正文：少时←学历，及长←职业/官职，生平←成就/评价/事迹；空字段连同连接词整段跳过。
+ *   末段：生X，卒Y，葬Z。 生卒葬并入末尾。
+ *   殇者不撰传文。
+ *
+ * 引擎行传 = bioText 纯文本（bridge.js esc 转义），\n 会被折叠，故换行归一为断句、已有句号不重复。
+ * ================================================================ */
+
+const norm = val => String(val == null ? "" : val).trim().replace(/\s*\n\s*/g, "。").replace(/[ \t]+/g, " ")
+const endSentence = s => /[。；;.!?]$/.test(s) ? s : `${s}。`
+
+/* 女眷起首：借父谱名+名讳定位（引擎示例「程公讳秀峰之女」）；父不可考则用本人谱名（多为「X氏」）；
+ * hui 只用于男丁「公讳」，女眷不套。谱名与名讳同根（「文渊公」/「文渊」）时只留谱名去重。 */
+function femaleHead(p, father) {
+  if (father) {
+    const dadName = String(father.name || "")
+    const dadHui = String(father.hui || "")
+    const sameRoot = dadHui && dadName.replace(/公$/, "") === dadHui
+    return `${dadName}${dadHui && !sameRoot ? `讳${dadHui}` : ""}之女`
+  }
+  return String(p.name || "")
+}
+
+/**
+ * 拼接行传全文
+ * @param {object} p 人员记录（谱名 name / 名讳 hui / 字 zi / 号 hao / 学历 / 职业 / 官职 / 成就 / 评价 / 事迹 / 生卒葬 / 殇）
+ * @param {object|null} father 已解析的父亲记录（谱名 name / 名讳 hui），女眷起首借父讳定位用；男丁忽略
+ * @returns {string} 行传全文（空则无传文）
+ */
+export function buildBioText(p, father = null) {
+  if (!p || p.shang) return ""
+  const clauses = []
+
+  /* ① 起首句 */
+  const headParts = []
+  if (p.gender === 'F') {
+    const h = norm(femaleHead(p, father))
+    if (h) headParts.push(h)
+  } else {
+    const hui = norm(p.hui)
+    if (hui) headParts.push(`公讳${hui}`)
+  }
+  const zi = norm(p.zi)
+  const hao = norm(p.hao)
+  if (zi) headParts.push(`字${zi}`)
+  if (hao) headParts.push(`号${hao}`)
+  if (headParts.length) clauses.push(endSentence(headParts.join("，")))
+
+  /* ② 履历正文：时序词 + 原话，空字段连同连接词整段跳过 */
+  const edu = norm(p.education)
+  const occ = norm(p.occupation)
+  const off = norm(p.official_title)
+  const ach = norm(p.achievements)
+  const eva = norm(p.evaluation)
+  const bio = norm(p.bio)
+  if (edu) clauses.push(endSentence(`少时${edu}`))
+  const career = [occ, off].filter(Boolean)
+  if (career.length) clauses.push(endSentence(`及长${career.join("，")}`))
+  const later = [ach, eva, bio].filter(Boolean)
+  if (later.length) clauses.push(endSentence(`生平${later.join("，")}`))
+
+  /* ③ 生卒葬并入（各字段独立跳过）
+   * 葬地：表单实际填的是 tomb_address（墓地地址），旧库另有 burial_place 列；
+   * 优先 tomb_address，缺则回退 burial_place 兼容存量数据。 */
+  const born = norm(p.birth_date)
+  const died = norm(p.death_date)
+  const burial = norm(p.tomb_address || p.burial_place)
+  const life = []
+  if (born) life.push(`生${born}`)
+  if (died) life.push(`卒${died}`)
+  if (burial) life.push(`葬${burial}`)
+  if (life.length) clauses.push(endSentence(life.join("，")))
+
+  return clauses.join("")
+}
+
+export default { buildBioText }

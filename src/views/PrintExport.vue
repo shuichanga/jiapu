@@ -296,10 +296,13 @@ onUnmounted(teardown)
   flex-direction: column;
   gap: var(--space-3);
   padding: var(--space-3) var(--space-4);
-  background: white;
-  border: 1px solid var(--color-neutral-200);
+  /* 半透明毛玻璃：透出引擎谱纸底色，同时保证文字/控件清晰 */
+  background: rgba(255, 255, 255, 0.72);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 255, 255, 0.65);
   border-radius: 8px;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.16);
 }
 
 .param-head {
@@ -336,10 +339,12 @@ onUnmounted(teardown)
   left: var(--space-4);
   z-index: 10;
   padding: var(--space-2) var(--space-3);
-  background: white;
-  border: 1px solid var(--color-neutral-200);
+  background: rgba(255, 255, 255, 0.72);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 255, 255, 0.65);
   border-radius: 8px;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
   font-size: 13px;
   color: var(--color-neutral-500);
   cursor: pointer;

@@ -41,15 +41,20 @@ const DEFAULTS = {
   copy: {
     siteName: '天下族谱',
     subtitle: '',
-    slogan: '以宁静禅意之心，追溯家族渊源，记录世代传承，让每一份记忆都有归处'
+    slogan: '从寻根问祖到修谱成书，一套工具记录完整的家族记忆——让血脉有据可查，让文化代代相传',
+    contactEmail: 'rao@shuichanga.cn',
+    blogUrl: 'https://blog.shuichanga.cn/',
+    blogLabel: "Rao's Blog",
+    about: '致力于家族文化的传承与发扬，通过数字化手段记录家族历史\n凝聚宗亲力量，让家族精神世代相传'
   },
   assets: {
-    bg: '/images/zupuBJ-1.gif',
-    logo: ''
+    bg: '/images/zupuBJ-1.gif'
   },
   yuanyuan: {
     bg: '/images/jiazuyuanyan.webp',
-    text: '我族源自华夏大地，历经数百年风雨沧桑，枝繁叶茂，子孙绵延。从先祖筚路蓝缕、开基立业，到如今家族兴旺、人才辈出，每一代人都以自己的方式续写着家族的辉煌篇章。\n家族历来重视教育传承，崇尚"耕读传家"之训。历代先贤或以学问立身，或以德行传世，留下了宝贵的精神财富。族谱记载的不仅是血脉的延续，更是文化的传承与精神的接力。\n如今，我们重修族谱、整理家史，旨在让后人知晓来处，铭记根本。无论身在何方，血脉相连的亲情与文化认同，始终是家族成员心中最温暖的归属。'
+    /* 公版默认展示摘要；私版表格可写 yuanyuan.text / yuanyuan.more 覆盖 */
+    text: '姓氏，是刻在每个人身上的文化印记。它源于远古的图腾与封邑，历经数千年迁徙演变，成为连接同宗共祖之人的纽带。\n一个姓氏的延续，不只依靠血脉，更依赖代代相传的家训、字辈与共同记忆。读懂姓氏，便是读懂自己的来处。',
+    more: '中华姓氏文化源远流长，姓氏与郡望、堂号、祠堂、族谱共同构成了完整的宗族文化体系。\n同一个姓氏，可能因迁徙而分居各地，却仍以同一字辈、同一堂号相认。这种跨越地域的认同，正是族谱最珍贵的价值。\n过去，修谱是族中大事，需延请饱学之士历时数载；如今，数字化工具让每一位族人都可参与记录——脉脉络清晰可查，行传有据可循，谱书可一键排版付印。\n我们所做的，是把这套延续千年的传承方式带到当下：从录入一位先祖，到生成一部完整谱书，每一步都有章可循。让分散在各地的族人重聚于同一部族谱，让年轻一代也能读懂自己的姓氏与家族。'
   },
   photos: [
     { title: '祖宅老院 · 1950s', url: 'https://images.unsplash.com/photo-1516961642265-531546e84af2?w=400&h=300&fit=crop' },
@@ -58,13 +63,79 @@ const DEFAULTS = {
     { title: '故里山水 · 家乡风貌', url: 'https://images.unsplash.com/photo-1469474968028-56623f02e42e?w=400&h=300&fit=crop' },
     { title: '宗祠建筑 · 传承之地', url: 'https://images.unsplash.com/photo-1518998053901-5348d3961a04?w=400&h=300&fit=crop' }
   ],
+  /* 首页区块：公版=以下默认内容（无设置表格时）；私版=设置表格按 home.* 逐项覆盖
+   * sections 为区块顺序与显隐开关，逗号分隔；未列出的区块不渲染 */
+  home: {
+    sections: 'origin,zibei,hall,values,features,gallery',
+    origin: {
+      title: '姓氏源流',
+      subtitle: '源远流长，世代相传',
+      text: '',            // 留空回退 yuanyuan.text（摘要）
+      more: '',            // 留空回退 yuanyuan.more（点击「了解更多」后展开）
+      image: '',           // 留空回退 yuanyuan.bg
+      quote: '',           // 留空回退默认引文
+      quoteBy: '',
+      linkText: '了解更多'
+    },
+    zibei: {
+      title: '字辈派语',
+      subtitle: '一行字辈，串联起同宗同源的世代',
+      intro: '字辈又称派语、班行，是宗族为同一世代族人共用的排行字。它嵌于名中，让人一望便知辈分高低、亲疏远近——即便散居各地，凭一句字辈即可相认。以下为通用示例，实际内容以各家族谱为准。',
+      text: '文 德 承 家 学\n仁 厚 启 后 昆\n忠 信 传 世 远\n诗 书 继 世 长',
+      items: ''
+    },
+    hall: {
+      title: '郡望堂号',
+      subtitle: '一个堂号，就是一段迁徙与奋斗史',
+      intro: '郡望标明家族的发祥地，堂号承载先祖的德行与期望，二者共同构成族人寻根认祖的坐标。',
+      items: '郡望|姓氏在某地繁衍成望族，该地便成为郡望，是追溯源流的重要坐标\n堂号|祠堂名号，多取自先祖德行、发祥地或吉语，供同宗相认\n堂联|镌于祠堂的楹联，常浓缩家族源流与家训，是家族精神的凝练'
+    },
+    values: {
+      title: '族训家规',
+      subtitle: '传家之本，在于德行',
+      intro: '家训家规是一个家族对后代最朴素的期许，也是代代相传的行为准则。',
+      items: '孝悌|敬长慈幼，和睦宗族，是为立身之本\n耕读|勤勉治生，诗书传家，是为发展之基\n忠信|待人以诚，处事以信，是为处世之则\n勤俭|崇俭戒奢，勤勉自立，是为传家之道'
+    },
+    notables: {
+      title: '先贤风采',
+      subtitle: '款款先贤，皆为後世榜样',
+      intro: '',
+      items: ''
+    },
+    timeline: {
+      title: '家族大事记',
+      subtitle: '岁月流转，脉络可循',
+      intro: '',
+      items: ''
+    },
+    features: {
+      title: '核心功能',
+      subtitle: '从寻根到成书，让家族记忆真正落地',
+      enabled: 'true',
+      items: ''            // 留空用内置四个产品能力（族谱树/吊线图/沉眠地图/排版打印）
+    },
+    gallery: {
+      title: '家族影像',
+      subtitle: '光影定格岁月，影像珍藏记忆'
+    },
+    actions: {
+      title: '探索族谱',
+      subtitle: '走进数字化的家族记忆',
+      items: ''            // 留空用内置四个快捷入口
+    },
+    stats: {
+      title: '数据速览',
+      subtitle: '',
+      enabled: 'true',
+      items: ''
+    }
+  },
   seo: {
     description: '',
     keywords: ''
   },
   pay: {
-    hint: '',
-    price: ''
+    hint: ''
   }
 }
 
@@ -75,6 +146,7 @@ function blankDefaults() {
     copy: { ...DEFAULTS.copy },
     assets: { ...DEFAULTS.assets },
     yuanyuan: { ...DEFAULTS.yuanyuan },
+    home: Object.fromEntries(Object.entries(DEFAULTS.home).map(([k, v]) => [k, typeof v === 'object' ? { ...v } : v])),
     photos: DEFAULTS.photos.map(p => ({ ...p })),
     seo: { ...DEFAULTS.seo },
     pay: { ...DEFAULTS.pay }
@@ -100,6 +172,15 @@ function parsePhotos(value) {
     if (url) out.push({ title, url })
   })
   return out
+}
+
+/* 多行列表文本 → [{title,desc,url,icon}]；行格式「标题|说明|链接|图标」
+ * 图标可填内置名（grid/reading/user/search/book/campus/place/star/flag） */
+export function parseRows(value) {
+  return String(value || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean).map(line => {
+    const p = line.split('|').map(s => s.trim())
+    return { title: p[0] || '', desc: p[1] || '', url: p[2] || '', icon: p[3] || '' }
+  }).filter(r => r.title)
 }
 
 /* 载荷 → 扁平点键表 */
@@ -152,11 +233,21 @@ export function applyConfigPayload(payload) {
       if (list.length) siteConfig.photos = list
       return
     }
-    const m = k.match(/^(copy|assets|pay|yuanyuan|seo)\.([A-Za-z0-9_]+)$/)
-    if (!m) return
-    const [, section, key] = m
-    if (section in siteConfig && key in siteConfig[section] && typeof flat[k] === 'string' && flat[k]) {
-      siteConfig[section][key] = flat[k]
+    const m = k.match(/^(copy|assets|pay|yuanyuan|seo|home)\.([A-Za-z0-9_]+)$/)
+    if (m) {
+      const [, section, key] = m
+      if (section in siteConfig && key in siteConfig[section] && typeof flat[k] === 'string' && flat[k]) {
+        siteConfig[section][key] = flat[k]
+      }
+      return
+    }
+    /* home.<区块>.<字段>：首页区块逐项覆盖（区块须已存在于默认结构，未知键静默跳过） */
+    const hm = k.match(/^home\.([A-Za-z0-9_]+)\.([A-Za-z0-9_]+)$/)
+    if (hm) {
+      const [, group, key] = hm
+      if (group in siteConfig.home && key in siteConfig.home[group] && typeof flat[k] === 'string' && flat[k]) {
+        siteConfig.home[group][key] = flat[k]
+      }
     }
   })
   return siteConfig
@@ -194,4 +285,4 @@ export function loadSiteConfig() {
   return loadPromise
 }
 
-export default { env, siteConfig, loadSiteConfig, applyConfigPayload, applySeo, isPublic, isPrivate }
+export default { env, siteConfig, loadSiteConfig, applyConfigPayload, applySeo, parseRows, isPublic, isPrivate }

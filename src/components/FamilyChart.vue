@@ -52,7 +52,6 @@
         >
           <div class="dx-pearl" :class="{ 'is-root': n.isRoot, 'is-hover': hoverId === n.id }" :title="n.note">
             <div class="dx-n">{{ n.name }}</div>
-            <div v-if="n.z" class="dx-z">{{ n.z }}</div>
             <div v-if="n.shang" class="dx-shang">殇</div>
             <div v-if="n.ji" class="dx-ji">{{ n.ji }}</div>
           </div>
@@ -71,23 +70,51 @@
         </div>
       </div>
 
-      <!-- 人员轻量小弹窗：弹在树外侧空白角（左上优先，自动避让珠线） -->
-      <aside v-if="cardMeta && cardPos" class="dx-card" :style="cardPos">
+      <!-- 人员信息卡：固定在画布右侧，完整基本信息 + 行传（bioText 由适配层拼好）
+           阻止 wheel/mousedown 冒泡，避免画布缩放与拖拽接管卡片内滚动和点击 -->
+      <aside v-if="cardMeta" class="dx-card" @wheel.stop @mousedown.stop>
         <header class="dx-card-head">
           <h4 class="dx-card-name">{{ cardMeta.name }}</h4>
-          <span v-if="cardMeta.z" class="dx-card-z">{{ cardMeta.z }}</span>
+          <span v-if="cardMeta.z || cardMeta.hao" class="dx-card-z">
+            <template v-if="cardMeta.z">字{{ cardMeta.z }}</template>
+            <template v-if="cardMeta.z && cardMeta.hao"> · </template>
+            <template v-if="cardMeta.hao">号{{ cardMeta.hao }}</template>
+          </span>
           <button class="dx-card-close" type="button" aria-label="关闭" @click="cardId = null">×</button>
         </header>
-        <p class="dx-card-meta">
-          {{ cardMeta.label || '—' }}
-          <template v-if="cardMeta.gen"> · 第 {{ cardMeta.gen }} 世</template>
-          <template v-if="cardMeta.shang"> · 殇</template>
-        </p>
-        <p v-if="cardMeta.born || cardMeta.died" class="dx-card-life">
-          {{ cardMeta.born || '?' }} ～ {{ cardMeta.died || '?' }}
-        </p>
-        <p v-if="cardMeta.note" class="dx-card-note">{{ cardMeta.note }}</p>
-        <el-button size="small" type="primary" @click="gotoPerson">在族谱中查看</el-button>
+
+        <div class="dx-card-scroll">
+          <dl class="dx-card-facts">
+            <div v-if="cardMeta.hui" class="dx-card-row"><dt>名讳</dt><dd>{{ cardMeta.hui }}</dd></div>
+            <div class="dx-card-row"><dt>排行</dt><dd>{{ cardMeta.label || '—' }}</dd></div>
+            <div v-if="cardMeta.gen" class="dx-card-row"><dt>世代</dt><dd>第 {{ cardMeta.gen }} 世</dd></div>
+            <div v-if="cardMeta.father || cardMeta.mother" class="dx-card-row">
+              <dt>父母</dt>
+              <dd>{{ [cardMeta.father, cardMeta.mother].filter(Boolean).join(' · ') || '—' }}</dd>
+            </div>
+            <div v-if="cardMeta.spouses.length" class="dx-card-row">
+              <dt>配偶</dt><dd>{{ cardMeta.spouses.join('、') }}</dd>
+            </div>
+            <div v-if="cardMeta.children.length" class="dx-card-row">
+              <dt>子女</dt><dd>{{ cardMeta.children.join('、') }}</dd>
+            </div>
+            <div v-if="cardMeta.born || cardMeta.died" class="dx-card-row">
+              <dt>生卒</dt><dd>{{ cardMeta.born || '?' }} ～ {{ cardMeta.died || '?' }}</dd>
+            </div>
+            <div v-if="cardMeta.burial" class="dx-card-row"><dt>葬地</dt><dd>{{ cardMeta.burial }}</dd></div>
+            <div v-if="cardMeta.shang" class="dx-card-row"><dt>殇</dt><dd>早殇未撰传文</dd></div>
+            <div v-if="cardMeta.note" class="dx-card-row"><dt>注记</dt><dd>{{ cardMeta.note }}</dd></div>
+          </dl>
+
+          <section v-if="cardMeta.bioText" class="dx-card-bio">
+            <h5 class="dx-bio-title">行传</h5>
+            <p class="dx-bio-text">{{ cardMeta.bioText }}</p>
+          </section>
+        </div>
+
+        <footer class="dx-card-foot">
+          <el-button size="small" type="primary" @click="gotoPerson">在族谱中查看</el-button>
+        </footer>
       </aside>
     </div>
   </div>
@@ -133,40 +160,32 @@ const worldStyle = computed(() => ({
 const hoverId = ref(null)
 const cardId = ref(null)
 const chartTree = ref(null)
+/* 右侧人员卡：基本字段用引擎数据（口径与珠面一致），名讳/号/亲属姓名从原始记录补读。
+ * 行传直接取 bioText（engineAdapter 已按乙·时序顺叙拼好），此处不重拼。 */
 const cardMeta = computed(() => {
   const t = chartTree.value
   if (!t || !cardId.value || !t.people[cardId.value]) return null
   const p = t.people[cardId.value]
+  const raw = GenealogyDB.getPerson(cardId.value) || {}
+  const nameOf = id => (id && t.people[id] && t.people[id].name) || ''
   return {
     name: p.name || '',
+    hui: raw.hui || '',
     z: p.z || '',
+    hao: raw.hao || '',
     label: p.label || '',
     gen: p.gen || '',
     born: p.born || '',
     died: p.died || '',
+    burial: p.burial || '',
     note: p.note || '',
-    shang: t.shangSet.has(cardId.value)
+    shang: t.shangSet.has(cardId.value),
+    bioText: (p.bioText || '').trim(),
+    father: nameOf(p.fu),
+    mother: nameOf(p.mu),
+    spouses: (p.pei || []).map(nameOf).filter(Boolean),
+    children: (p.zi || []).map(nameOf).filter(Boolean)
   }
-})
-/* 小弹窗位置：弹在树外侧空白角（屏幕坐标）——左上优先（树 fit 居中后左上通常空），放不下换右上，再不行底部居中 */
-const cardPos = computed(() => {
-  if (!viewportRef.value || !pearls.value.length) return null
-  const vw = viewportRef.value.clientWidth
-  const vh = viewportRef.value.clientHeight
-  const CW = 212
-  const CARD_H = 170
-  let minX = Infinity
-  let maxX = -Infinity
-  pearls.value.forEach(n => {
-    const w = n.mainW + (n.ji ? 14 : 0) + n.sps.length * 40
-    minX = Math.min(minX, n.x)
-    maxX = Math.max(maxX, n.x + w)
-  })
-  const sxMin = minX * scale.value + tx.value
-  const sxMax = maxX * scale.value + tx.value
-  if (sxMin > CW + 16) return { left: '12px', top: '12px' }
-  if (sxMax < vw - CW - 16) return { left: vw - CW - 12 + 'px', top: '12px' }
-  return { left: Math.max(12, (vw - CW) / 2) + 'px', top: Math.max(12, vh - CARD_H - 12) + 'px' }
 })
 const { actions } = inject('store')
 const router = useRouter()
@@ -246,7 +265,6 @@ function measure(tree, orderIds) {
     el.className = 'dx-pearl'
     /* 出继/兼祧朱签为 absolute 侧挂，不进探针（引擎同律：几何零变化） */
     el.innerHTML = `<div class="dx-n">${escapeHtml(p.name || '')}</div>` +
-      (p.z ? `<div class="dx-z">${escapeHtml(p.z)}</div>` : '') +
       (shangSet.has(id) ? '<div class="dx-shang">殇</div>' : '')
     probe.appendChild(el)
     els[id] = el
@@ -713,14 +731,6 @@ defineExpose({ reload: renderChart })
   font-family: 'Noto Serif SC', 'Source Han Serif SC', 'SimSun', serif;
 }
 
-.dx-z {
-  writing-mode: vertical-rl;
-  font-size: var(--text-xs);
-  color: rgba(42, 33, 24, 0.65);
-  line-height: 1.25;
-  align-self: center;
-}
-
 .dx-shang {
   writing-mode: vertical-rl;
   font-size: var(--text-xs);
@@ -745,23 +755,30 @@ defineExpose({ reload: renderChart })
   border-radius: 2px;
 }
 
-/* 人员轻量小弹窗（树外侧空白角） */
+/* 人员信息卡：固定画布右侧，完整基本信息 + 行传，内容多时卡内滚动 */
 .dx-card {
   position: absolute;
-  width: 200px;
+  top: var(--space-3);
+  right: var(--space-3);
+  bottom: var(--space-3);
+  width: 320px;
+  max-width: calc(100% - var(--space-6));
+  display: flex;
+  flex-direction: column;
   background: #ffffff;
   border: 1px solid var(--color-neutral-300);
-  border-radius: 6px;
+  border-radius: 8px;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
-  padding: var(--space-3);
   z-index: 10;
 }
 
 .dx-card-head {
   display: flex;
   align-items: baseline;
-  gap: var(--space-2);
-  margin-bottom: var(--space-1);
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-2);
+  padding: var(--space-3) var(--space-3) var(--space-2);
+  border-bottom: 1px solid var(--color-neutral-200);
 }
 
 .dx-card-name {
@@ -792,22 +809,64 @@ defineExpose({ reload: renderChart })
   color: var(--color-neutral-700);
 }
 
-.dx-card-meta {
-  margin: 0 0 var(--space-1);
+.dx-card-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--space-3);
+}
+
+.dx-card-facts {
+  margin: 0 0 var(--space-3);
+}
+
+.dx-card-row {
+  display: flex;
+  gap: var(--space-2);
+  margin-bottom: var(--space-1);
   font-size: var(--text-sm);
+  line-height: 1.5;
+}
+
+.dx-card-row dt {
+  flex: 0 0 40px;
+  color: var(--color-neutral-500);
+}
+
+.dx-card-row dd {
+  margin: 0;
+  color: var(--color-neutral-800);
+  word-break: break-word;
+}
+
+.dx-card-bio {
+  border-top: 1px solid var(--color-neutral-200);
+  padding-top: var(--space-3);
+}
+
+.dx-bio-title {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-sm);
+  font-weight: 600;
   color: var(--color-primary);
 }
 
-.dx-card-life {
-  margin: 0 0 var(--space-1);
+.dx-bio-text {
+  margin: 0;
   font-size: var(--text-sm);
-  color: var(--color-neutral-600);
+  line-height: 1.9;
+  color: var(--color-neutral-800);
+  text-align: justify;
+  word-break: break-word;
+  white-space: pre-wrap;
 }
 
-.dx-card-note {
-  margin: 0 0 var(--space-3);
-  font-size: var(--text-xs);
-  color: var(--color-neutral-500);
-  line-height: 1.5;
+.dx-card-foot {
+  padding: var(--space-2) var(--space-3);
+  border-top: 1px solid var(--color-neutral-200);
+}
+
+.dx-card-foot .el-button {
+  margin-left: 0 !important;
 }
 </style>

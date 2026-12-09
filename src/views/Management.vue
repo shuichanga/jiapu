@@ -34,6 +34,33 @@
               </div>
             </template>
           </GenealogyTree>
+
+          <!-- 族谱树下方浮动行传气泡：浮在树的上层，不占布局、不影响树滚动。
+               默认圆形「行传」；选中人员时展开，显示 PersonEditor 实时拼接的同一份行传；可点击收起。 -->
+          <Transition name="bubble">
+            <button
+              v-if="state.dbLoaded && !bioBubbleExpanded"
+              type="button"
+              class="bio-bubble-fab"
+              title="查看当前人员行传"
+              @click="bioBubbleExpanded = true"
+            >行传</button>
+          </Transition>
+          <Transition name="bubble">
+            <aside
+              v-if="state.dbLoaded && bioBubbleExpanded"
+              class="bio-bubble-panel"
+            >
+              <header class="bio-bubble-head">
+                <span class="bio-bubble-title">行传 · 实时拼接</span>
+                <button type="button" class="bio-bubble-close" aria-label="收起" @click="bioBubbleExpanded = false">×</button>
+              </header>
+              <div class="bio-bubble-body">
+                <p v-if="bioPreviewText" class="bio-bubble-text">{{ bioPreviewText }}</p>
+                <p v-else class="bio-bubble-empty">（选中的人员暂无行传内容）</p>
+              </div>
+            </aside>
+          </Transition>
         </div>
       </el-col>
       <el-col :span="8" class="detail-col">
@@ -42,6 +69,7 @@
           @saved="handlePersonSaved"
           @deleted="handlePersonDeleted"
           @view-person="handleViewPerson"
+          @preview-change="bioPreviewText = $event"
         />
       </el-col>
     </el-row>
@@ -181,6 +209,10 @@ import { authState, hasSyncPerm, refreshMe } from '../utils/auth'
 // 从全局状态获取数据库状态
 const { state, actions } = inject('store')
 const treeRef = ref(null)
+
+// 族谱树下方浮动行传气泡：文本来自 PersonEditor 实时拼接，选中人员时展开
+const bioPreviewText = ref('')
+const bioBubbleExpanded = ref(false)
 
 // 检查是否存在始祖（第1代人员）
 const hasFirstPerson = computed(() => {
@@ -436,6 +468,8 @@ const handleSelectPerson = (person) => {
   // 树节点是加载时缓存的对象，改挂父母等操作后可能过期：以库内最新数据为准
   const fresh = person && person.id ? GenealogyDB.getPerson(person.id) : null
   actions.setSelectedPerson(fresh || person)
+  // 点开人员详情 → 展开族谱树下方的行传气泡（用户可手动收起）
+  if (fresh || person) bioBubbleExpanded.value = true
 }
 
 // 添加始祖：在在线库只读模式下 = 新建本地数据库（在线库不受影响），随后可正常录入
@@ -698,6 +732,117 @@ const ganZhiToSolar = (ganZhiStr) => {
 .tree-wrap {
   flex: 1;
   min-height: 0;
+  position: relative; /* 浮动行传气泡的定位上下文 */
+}
+
+/* 族谱树下方浮动行传气泡：默认圆形，选中人员展开为面板，浮在树上、不占布局 */
+.bio-bubble-fab {
+  position: absolute;
+  right: var(--space-4);
+  bottom: var(--space-4);
+  z-index: 20;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  border: 1px solid var(--color-primary);
+  background: var(--color-primary);
+  color: #fff;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  letter-spacing: 1px;
+  cursor: pointer;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.2);
+  transition: transform 0.18s ease, box-shadow 0.18s ease;
+}
+
+.bio-bubble-fab:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.26);
+}
+
+.bio-bubble-panel {
+  position: absolute;
+  right: var(--space-4);
+  bottom: var(--space-4);
+  z-index: 20;
+  width: min(420px, calc(100% - 2 * var(--space-4)));
+  max-height: min(60%, 460px);
+  display: flex;
+  flex-direction: column;
+  background: #fff;
+  border: 1px solid var(--color-neutral-200);
+  border-left: 3px solid var(--color-primary);
+  border-radius: 10px;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.18);
+  overflow: hidden;
+  transform-origin: bottom right;
+}
+
+.bio-bubble-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  background: var(--color-neutral-50);
+  border-bottom: 1px solid var(--color-neutral-200);
+  flex-shrink: 0;
+}
+
+.bio-bubble-title {
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--color-primary);
+}
+
+.bio-bubble-close {
+  border: none;
+  background: none;
+  font-size: var(--text-lg);
+  line-height: 1;
+  color: var(--color-neutral-400);
+  cursor: pointer;
+  padding: 0 2px;
+}
+
+.bio-bubble-close:hover {
+  color: var(--color-neutral-700);
+}
+
+.bio-bubble-body {
+  padding: var(--space-3);
+  overflow-y: auto;
+}
+
+.bio-bubble-text {
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: 1.9;
+  color: var(--color-neutral-900);
+  text-align: justify;
+  word-break: break-word;
+  white-space: pre-wrap;
+}
+
+.bio-bubble-empty {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--color-neutral-400);
+}
+
+/* 展开/收起动画：从小圆点放大成面板（右下角为锚点） */
+.bubble-enter-active {
+  transition: opacity 0.24s ease, transform 0.24s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.bubble-leave-active {
+  transition: opacity 0.16s ease, transform 0.16s ease;
+}
+
+.bubble-enter-from,
+.bubble-leave-to {
+  opacity: 0;
+  transform: scale(0.7);
 }
 
 .tree-wrap :deep(.genealogy-tree) {

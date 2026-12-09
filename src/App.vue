@@ -58,13 +58,14 @@
         </div>
         <div class="footer-column">
           <h4>联系方式</h4>
-          <p>rao@shuichanga.cn</p>
-          <a href="https://blog.shuichanga.cn/" target="_blank">Rao's Blog</a>
+          <p v-if="siteConfig.copy.contactEmail">{{ siteConfig.copy.contactEmail }}</p>
+          <a v-if="siteConfig.copy.blogUrl" :href="siteConfig.copy.blogUrl" target="_blank">
+            {{ siteConfig.copy.blogLabel || '博客' }}
+          </a>
         </div>
         <div class="footer-column">
           <h4>关于我们</h4>
-          <p>致力于家族文化的传承与发扬，通过数字化手段记录家族历史</p>
-          <p>凝聚宗亲力量，让家族精神世代相传</p>
+          <p v-for="(line, i) in aboutLines" :key="i">{{ line }}</p>
         </div>
       </div>
       <div class="footer-bottom">
@@ -119,6 +120,8 @@ const route = useRoute()
 const router = useRouter()
 const activeMenu = computed(() => route.path)
 const isHomePage = computed(() => route.path === '/')
+/* 页脚「关于我们」按行拆分，内容由设置表格 copy.about 覆盖 */
+const aboutLines = computed(() => String(siteConfig.copy.about || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean))
 /* 顶栏头像：有真实头像显示图片，否则取用户名首字 */
 const avatarChar = computed(() => (authState.username || '客').charAt(0))
 

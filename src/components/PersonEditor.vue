@@ -325,6 +325,26 @@
       </el-form-item>
           </div>
         </section>
+
+        <!-- ⑥ 行传拼接说明：只列规则，结果见顶部吸附条 -->
+        <section class="editor-group" id="grp-bio-preview" :class="{ open: openGroups.bioPreview }">
+          <button type="button" class="group-header" :aria-expanded="openGroups.bioPreview" @click="toggleGroup('bioPreview')">
+            <span class="group-title">行传拼接说明</span>
+            <el-icon class="group-arrow"><ArrowDown /></el-icon>
+          </button>
+          <div class="group-body" v-show="openGroups.bioPreview">
+            <p class="bio-preview-intro">各字段按下列顺序拼成行传，留空的字段整段跳过。结果见本栏顶部「行传 · 实时拼接」。</p>
+            <dl class="bio-map">
+              <div class="bio-map-row"><dt>名讳 / 字 / 号</dt><dd>公讳××，字××，号××。</dd></div>
+              <div class="bio-map-row"><dt>学历</dt><dd>少时××。</dd></div>
+              <div class="bio-map-row"><dt>职业 / 官职</dt><dd>及长××，××。</dd></div>
+              <div class="bio-map-row"><dt>成就 / 评价 / 事迹</dt><dd>生平××，××，××。</dd></div>
+              <div class="bio-map-row"><dt>生卒 / 葬地</dt><dd>生××，卒××，葬××。</dd></div>
+              <div class="bio-map-row"><dt>女眷</dt><dd>借父讳起首，如「某公之女。」，不写公讳</dd></div>
+              <div class="bio-map-row"><dt>早殇</dt><dd>不撰传文（谱面仅括注「殇」）</dd></div>
+            </dl>
+          </div>
+        </section>
       </el-form>
     </template>
 
@@ -349,6 +369,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { User, Male, Female, ArrowDown } from '@element-plus/icons-vue'
 import { GenealogyDB } from '../utils/db'
 import { parseRank } from '../utils/rank'
+import { buildBioText } from '../utils/bioText'
 import { geocodeAddress } from '../utils/amap'
 import ZibeiManager from './ZibeiManager.vue'
 
@@ -359,13 +380,13 @@ const props = defineProps({
   }
 })
 
-const emit = defineEmits(['saved', 'deleted', 'view-person'])
+const emit = defineEmits(['saved', 'deleted', 'view-person', 'preview-change'])
 
 const { state: storeState } = inject('store')
 const readOnly = computed(() => storeState.readOnly)
 
 // 分组折叠状态：切换人员时重置为仅展开「基本信息」
-const openGroups = reactive({ basic: true, life: false, marriage: false, inherit: false, career: false })
+const openGroups = reactive({ basic: true, life: false, marriage: false, inherit: false, career: false, bioPreview: false })
 const resetGroups = () => Object.keys(openGroups).forEach((k) => { openGroups[k] = k === 'basic' })
 
 const toggleGroup = (key) => {
@@ -438,6 +459,19 @@ const loadPersonOptions = () => {
 const malePersonOptions = computed(() =>
   allMalePersons.value.filter(p => p.id !== props.person?.id)
 )
+
+/* 行传实时预览：与打印共用 buildBioText，不另写一份拼接逻辑。
+ * 父亲对象从已加载的全库男性中按 father_id 取（女眷起首借父讳定位用），纯内存无库查询。 */
+const bioPreviewText = computed(() => {
+  const father = form.father_id
+    ? allMalePersons.value.find(p => p.id === form.father_id) || null
+    : null
+  return buildBioText(form, father)
+})
+
+/* 把实时拼接结果上抛给父级：族谱树下方的浮动气泡要显示同一份文本。
+ * 仍只算一次（computed 缓存），这里仅做事件转发。 */
+watch(bioPreviewText, text => emit('preview-change', text), { immediate: true })
 
 const personOptionLabel = (p) => `${p.name}（${p.generation || '?'}世）`
 
@@ -1000,8 +1034,9 @@ const addChildToMother = async (childId) => {
   margin-top: var(--space-3);
 }
 
-/* 标题栏 sticky 常驻：盒模型与族谱树 .tree-header 完全一致（无顶部 padding/负 margin），
-   保证两栏标题同高、下沿齐平；伪元素向上左右延伸白色背景，滚动时常驻不露内容 */
+/* 标题栏 + 行传吸附条同处一个 sticky 容器，一起钉在侧栏顶部、不会互相重叠。
+   盒模型与族谱树 .tree-header 对齐（无顶部 padding/负 margin），伪元素向上左右延伸白底 */
+/* 标题栏 sticky 常驻：与族谱树 .tree-header 同高对齐（盒模型一致），伪元素向上左右延伸白底 */
 .editor-header {
   position: sticky;
   top: 0;
@@ -1108,6 +1143,44 @@ const addChildToMother = async (childId) => {
 
 .group-body .subsection-title {
   margin-top: var(--space-2);
+}
+
+/* 行传预览：字段映射表 + 实时拼接结果 */
+.bio-preview-intro {
+  margin: 0 0 var(--space-3);
+  font-size: var(--text-xs);
+  line-height: 1.6;
+  color: var(--color-neutral-500);
+}
+
+.bio-map {
+  margin: 0 0 var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  background: var(--color-neutral-50);
+  border-radius: 6px;
+}
+
+.bio-map-row {
+  display: flex;
+  gap: var(--space-2);
+  padding: var(--space-1) 0;
+  font-size: var(--text-xs);
+  line-height: 1.5;
+  border-bottom: 1px dashed var(--color-neutral-200);
+}
+
+.bio-map-row:last-child {
+  border-bottom: none;
+}
+
+.bio-map-row dt {
+  flex: 0 0 92px;
+  color: var(--color-neutral-600);
+}
+
+.bio-map-row dd {
+  margin: 0;
+  color: var(--color-neutral-800);
 }
 
 .photo-upload-area {

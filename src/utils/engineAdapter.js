@@ -15,6 +15,7 @@
  * ================================================================ */
 
 import { ordCN, parseRank } from './rank'
+import { buildBioText } from './bioText'
 
 /* 配偶判定（同引擎 data.js isSpouse） */
 function isSpouseLabel(label) {
@@ -198,73 +199,12 @@ export function buildEngineData({ persons = [], marriages = [], parentChild = []
     return parts.join("，")
   }
 
-  /* 履历简介 → 行传（乙·时序顺叙）：
-   *   起首：男丁「公讳{hui}，字{zi}，号{hao}。」；女眷借父讳定位「某公讳某之女」，无父用「某氏」。
-   *   正文：少时←学历，及长←职业/官职，生平←成就/评价/事迹；空字段连同连接词整段跳过。
-   *   末段：生X，卒Y，葬Z。 生卒葬并入主谱面行传（引擎详情笺另有一份，此处有意重复）。
-   * 引擎行传 = bioText 纯文本（bridge.js esc 转义），\n 会被折叠，故换行归一为断句、已有句号不重复。
-   * 殇者不撰传文。 */
-  const norm = val => String(val == null ? "" : val).trim().replace(/\s*\n\s*/g, "。").replace(/[ \t]+/g, " ")
-  const endSentence = s => /[。；;.!?]$/.test(s) ? s : `${s}。`
-
-  /* 女眷起首：借本生父/父的谱名+名讳定位（引擎示例「程公讳秀峰之女」）；
-   * 父不可考则用本人谱名（多为「X氏」）；hui 只用于男丁「公讳」，女眷不套。 */
-  const femaleHeadOf = p => {
+  /* 行传拼接已抽为共享模块 ./bioText（打印与表单实时预览共用），此处只解析女眷的父亲对象传入。
+   * 女眷起首借父讳定位，需用 fuIdOf 的兜底解析（father_id 缺失时从 parent_child 推导）。 */
+  const bioTextOf = p => {
     const dadId = fuIdOf(p)
     const dad = dadId ? byId.get(dadId) : null
-    if (dad) {
-      const dadName = String(dad.name || "")
-      const dadHui = String(dad.hui || "")
-      /* 谱名与名讳同根（如「文渊公」/「文渊」）时只留谱名，避免「文渊公讳文渊之女」重叠 */
-      const sameRoot = dadHui && dadName.replace(/公$/, "") === dadHui
-      return `${dadName}${dadHui && !sameRoot ? `讳${dadHui}` : ""}之女`
-    }
-    return String(p.name || "")
-  }
-
-  const bioTextOf = p => {
-    if (p.shang) return ""
-    const clauses = []
-
-    /* ① 起首句 */
-    const headParts = []
-    if (p.gender === 'F') {
-      const h = norm(femaleHeadOf(p))
-      if (h) headParts.push(h)
-    } else {
-      const hui = norm(p.hui)
-      if (hui) headParts.push(`公讳${hui}`)
-    }
-    const zi = norm(p.zi)
-    const hao = norm(p.hao)
-    if (zi) headParts.push(`字${zi}`)
-    if (hao) headParts.push(`号${hao}`)
-    if (headParts.length) clauses.push(endSentence(headParts.join("，")))
-
-    /* ② 履历正文：时序词 + 原话，空字段连同连接词整段跳过 */
-    const edu = norm(p.education)
-    const occ = norm(p.occupation)
-    const off = norm(p.official_title)
-    const ach = norm(p.achievements)
-    const eva = norm(p.evaluation)
-    const bio = norm(p.bio)
-    if (edu) clauses.push(endSentence(`少时${edu}`))
-    const career = [occ, off].filter(Boolean)
-    if (career.length) clauses.push(endSentence(`及长${career.join("，")}`))
-    const later = [ach, eva, bio].filter(Boolean)
-    if (later.length) clauses.push(endSentence(`生平${later.join("，")}`))
-
-    /* ③ 生卒葬并入（各字段独立跳过） */
-    const born = norm(p.birth_date)
-    const died = norm(p.death_date)
-    const burial = norm(p.burial_place)
-    const life = []
-    if (born) life.push(`生${born}`)
-    if (died) life.push(`卒${died}`)
-    if (burial) life.push(`葬${burial}`)
-    if (life.length) clauses.push(endSentence(life.join("，")))
-
-    return clauses.join("")
+    return buildBioText(p, dad)
   }
 
   /* 全量人物（引擎字段） */

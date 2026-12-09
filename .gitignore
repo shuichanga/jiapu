@@ -28,6 +28,10 @@ dist-ssr
 *.sln
 *.sw?
 
+# 站点配置（私版内容，含真实姓氏资料，不入库）
+public/site.config.json
+public/site.config.sample.json
+
 # Environment variables
 .env
 .env.local
@@ -67,3 +71,6 @@ scripts/check-chunks.cjs
 
 # Vite 构建临时文件
 vite.config.js.timestamp-*
+
+# WorkBuddy 工作区记忆（本地接续用，不入库）
+.workbuddy/

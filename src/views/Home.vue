@@ -1,6 +1,6 @@
 <template>
   <div>
-    <!-- Hero 区域 - 移出 home-page 容器，避免被 max-width 约束 -->
+    <!-- Hero 区域：配置由 assets.bg / copy.slogan 驱动，保持原样 -->
     <section class="hero-section" :style="{ backgroundImage: `url(${siteConfig.assets.bg})` }">
       <div class="hero-content">
         <h1 class="hero-title">
@@ -9,12 +9,7 @@
         </h1>
         <p class="hero-desc">{{ siteConfig.copy.slogan }}</p>
         <div class="hero-actions">
-          <el-button
-            type="primary"
-            size="large"
-            class="hero-btn"
-            @click="scrollToOrigin"
-          >
+          <el-button type="primary" size="large" class="hero-btn" @click="scrollToOrigin">
             探索族谱
             <el-icon><ArrowRight /></el-icon>
           </el-button>
@@ -23,122 +18,256 @@
     </section>
 
     <div class="home-page">
-    <!-- 家族渊源 -->
-    <section class="origin-section" id="origin-section">
-      <div class="section-header">
-        <h2 class="section-title">家族渊源</h2>
-      </div>
-      <div class="origin-content">
-        <div class="origin-text">
-          <h3>源远流长，世代相传</h3>
-          <p v-for="(para, i) in originParagraphs" :key="i">{{ para }}</p>
-          <p class="origin-link">了解更多 →</p>
+      <!-- 家族渊源 / 姓氏源流：摘要 + 点击「了解更多」展开全文 -->
+      <section
+        v-if="show('origin')"
+        :id="secId('origin')"
+        :style="orderStyle('origin')"
+        class="origin-section"
+      >
+        <div class="section-header">
+          <h2 class="section-title">{{ h.origin.title }}</h2>
         </div>
-        <div class="origin-image">
-          <img
-            :src="siteConfig.yuanyuan.bg"
-            alt="家族渊源"
-          />
-        </div>
-      </div>
-      <div class="origin-quote">
-        <p>"参天之木，必有其根；怀山之水，必有其源;人之有祖，亦犹是焉。"</p>
-        <span>—— 张澍《姓氏寻源》</span>
-      </div>
-    </section>
-
-    <!-- 核心功能 -->
-    <section class="features-section">
-      <div class="section-header">
-        <h2 class="section-title">核心功能</h2>
-        <p class="section-subtitle">
-          探索家族文化的多维呈现，让传承触手可及
-        </p>
-      </div>
-      <div class="features-grid">
-        <div
-          v-for="(feature, index) in features"
-          :key="index"
-          class="feature-card"
-        >
-          <div class="feature-icon">
-            <el-icon><component :is="feature.icon" /></el-icon>
+        <div class="origin-content">
+          <div class="origin-text">
+            <h3>{{ h.origin.subtitle }}</h3>
+            <p v-for="(para, i) in originBrief" :key="'b' + i">{{ para }}</p>
+            <Transition name="fold">
+              <div v-if="originExpanded" class="origin-more">
+                <p v-for="(para, i) in originMore" :key="'m' + i">{{ para }}</p>
+              </div>
+            </Transition>
+            <button v-if="hasMore" type="button" class="origin-link" @click="originExpanded = !originExpanded">
+              {{ originExpanded ? '收起 ↑' : h.origin.linkText + ' →' }}
+            </button>
           </div>
-          <h3 class="feature-title">{{ feature.title }}</h3>
-          <p class="feature-desc">{{ feature.desc }}</p>
+          <div class="origin-image">
+            <img :src="originImage" :alt="h.origin.title" />
+          </div>
         </div>
-      </div>
-    </section>
+        <div v-if="showQuote" class="origin-quote">
+          <p>{{ originQuote }}</p>
+          <span>{{ originQuoteBy }}</span>
+        </div>
+      </section>
 
-    <!-- 家族影像 -->
-    <section class="gallery-section">
-      <div class="section-header">
-        <h2 class="section-title">家族影像</h2>
-        <p class="section-subtitle">光影定格岁月，影像珍藏记忆</p>
-      </div>
-      <div class="gallery-grid">
-        <div
-          v-for="(item, index) in galleryItems"
-          :key="index"
-          class="gallery-item"
-        >
-          <div class="gallery-image">
-            <img :src="item.url" :alt="item.title" />
-            <div class="gallery-overlay">
-              <span class="gallery-caption">{{ item.title }}</span>
+      <!-- 字辈派语 -->
+      <section
+        v-if="show('zibei')"
+        :id="secId('zibei')"
+        :style="orderStyle('zibei')"
+        class="list-section"
+      >
+        <div class="section-header">
+          <h2 class="section-title">{{ h.zibei.title }}</h2>
+          <p class="section-subtitle">{{ h.zibei.subtitle }}</p>
+        </div>
+        <div class="prose-card">
+          <p v-if="h.zibei.intro" class="prose-intro">{{ h.zibei.intro }}</p>
+          <p v-for="(para, i) in zibeiParas" :key="i" class="zibei-line">{{ para }}</p>
+          <div v-if="zibeiRows.length" class="row-grid compact">
+            <div v-for="(r, i) in zibeiRows" :key="'z' + i" class="row-card">
+              <h3>{{ r.title }}</h3>
+              <p v-if="r.desc">{{ r.desc }}</p>
             </div>
           </div>
         </div>
-      </div>
-    </section>
+      </section>
 
+      <!-- 郡望堂号 / 族训家规 / 先贤风采 / 家族大事记：同一套「标题|说明」行列表 -->
+      <section
+        v-for="s in rowSections"
+        :key="s.id"
+        :id="secId(s.id)"
+        :style="orderStyle(s.id)"
+        class="list-section"
+      >
+        <div class="section-header">
+          <h2 class="section-title">{{ s.title }}</h2>
+          <p class="section-subtitle">{{ s.subtitle }}</p>
+        </div>
+        <p v-if="s.intro" class="list-intro">{{ s.intro }}</p>
+        <div class="row-grid">
+          <div v-for="(r, i) in s.rows" :key="i" class="row-card">
+            <h3>{{ r.title }}</h3>
+            <p v-if="r.desc">{{ r.desc }}</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- 核心功能（可配置关闭） -->
+      <section
+        v-if="show('features') && h.features.enabled !== 'false'"
+        :id="secId('features')"
+        :style="orderStyle('features')"
+        class="features-section"
+      >
+        <div class="section-header">
+          <h2 class="section-title">{{ h.features.title }}</h2>
+          <p class="section-subtitle">{{ h.features.subtitle }}</p>
+        </div>
+        <div class="features-grid">
+          <div v-for="(f, i) in featureItems" :key="'f' + i" class="feature-card clickable" @click="go(f.url)">
+            <div class="feature-icon">
+              <el-icon><component :is="iconOf(f.icon)" /></el-icon>
+            </div>
+            <h3 class="feature-title">{{ f.title }}</h3>
+            <p class="feature-desc">{{ f.desc }}</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- 家族影像 -->
+      <section
+        v-if="show('gallery')"
+        :id="secId('gallery')"
+        :style="orderStyle('gallery')"
+        class="gallery-section"
+      >
+        <div class="section-header">
+          <h2 class="section-title">{{ h.gallery.title }}</h2>
+          <p class="section-subtitle">{{ h.gallery.subtitle }}</p>
+        </div>
+        <div class="gallery-grid">
+          <div v-for="(item, index) in galleryItems" :key="index" class="gallery-item">
+            <div class="gallery-image">
+              <img :src="item.url" :alt="item.title" />
+              <div class="gallery-overlay">
+                <span class="gallery-caption">{{ item.title }}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 快捷入口 -->
+      <section
+        v-if="show('actions') && actionItems.length"
+        :id="secId('actions')"
+        :style="orderStyle('actions')"
+        class="actions-section"
+      >
+        <div class="section-header">
+          <h2 class="section-title">{{ h.actions.title }}</h2>
+          <p class="section-subtitle">{{ h.actions.subtitle }}</p>
+        </div>
+        <div class="action-grid">
+          <button v-for="(a, i) in actionItems" :key="'a' + i" type="button" class="action-card" @click="go(a.url)">
+            <span class="action-icon"><el-icon><component :is="iconOf(a.icon)" /></el-icon></span>
+            <span class="action-text">
+              <b>{{ a.title }}</b>
+              <small v-if="a.desc">{{ a.desc }}</small>
+            </span>
+            <el-icon class="action-arrow"><ArrowRight /></el-icon>
+          </button>
+        </div>
+      </section>
+
+      <!-- 数据速览：仅当表格填写了 home.stats.items 才出现 -->
+      <section
+        v-if="show('stats') && h.stats.enabled !== 'false' && statItems.length"
+        :id="secId('stats')"
+        :style="orderStyle('stats')"
+        class="stats-section"
+      >
+        <div class="section-header">
+          <h2 class="section-title">{{ h.stats.title }}</h2>
+          <p class="section-subtitle">{{ h.stats.subtitle }}</p>
+        </div>
+        <div class="stat-grid">
+          <div v-for="(s, i) in statItems" :key="'s' + i" class="stat-card">
+            <strong>{{ s.desc }}</strong>
+            <span>{{ s.title }}</span>
+          </div>
+        </div>
+      </section>
     </div>
   </div>
 </template>
 
 <script setup>
-import { computed } from 'vue'
-import { Grid, Reading, User, Search, ArrowRight } from '@element-plus/icons-vue'
-import { siteConfig } from '../utils/siteConfig'
+import { computed, ref } from 'vue'
+import { useRouter } from 'vue-router'
+import {
+  Grid, Reading, User, Search, ArrowRight, Collection, School,
+  Location, Star, Flag, Document, Calendar, Picture, DataAnalysis
+} from '@element-plus/icons-vue'
+import { siteConfig, parseRows } from '../utils/siteConfig'
 
-/* 渊源文案：按行拆段（空行跳过） */
-const originParagraphs = computed(() =>
-  String(siteConfig.yuanyuan.text || '')
-    .split(/\r?\n/)
-    .map(s => s.trim())
-    .filter(Boolean)
-)
+const router = useRouter()
+const h = computed(() => siteConfig.home)
 
-/* 家庭影像：设置表格 photos 字段（每行 "标题","链接"） */
-const galleryItems = computed(() =>
-  (siteConfig.photos || []).filter(p => p && p.url)
-)
+/* 区块顺序与显隐：由设置表格 home.sections 决定；公版走默认值 */
+const sectionIds = ['origin', 'zibei', 'hall', 'values', 'notables', 'timeline', 'features', 'gallery', 'actions', 'stats']
+const sections = computed(() => {
+  const raw = String(h.value.sections || '').split(',').map(s => s.trim()).filter(Boolean)
+  return raw.length ? raw.filter(id => sectionIds.includes(id)) : sectionIds
+})
+const show = id => sections.value.includes(id)
+const orderStyle = id => ({ order: sections.value.indexOf(id) })
+const secId = id => (id === 'origin' ? 'origin-section' : 'sec-' + id)
 
-const features = [
-  {
-    icon: Grid,
-    title: '族谱树状图',
-    desc: '可视化呈现家族血脉脉络，清晰展示世代传承与分支繁衍'
-  },
-  {
-    icon: Reading,
-    title: '家族故事',
-    desc: '记录历代先贤事迹与家族轶事，让精神财富代代相传'
-  },
-  {
-    icon: User,
-    title: '成员档案',
-    desc: '建立完善的家族成员信息库，记录生平与成就'
-  },
-  {
-    icon: Search,
-    title: '寻根问祖',
-    desc: '提供寻根溯源工具，帮助族人追溯血脉根源'
+/* 通用工具 */
+const paras = value => String(value || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean)
+const first = (...vals) => vals.find(v => String(v || '').trim()) || ''
+const ICONS = { grid: Grid, reading: Reading, user: User, search: Search, collection: Collection,
+  school: School, location: Location, star: Star, flag: Flag, document: Document,
+  calendar: Calendar, picture: Picture, data: DataAnalysis }
+const iconOf = name => ICONS[String(name || '').toLowerCase()] || Grid
+const go = url => {
+  const u = String(url || '').trim()
+  if (!u) return
+  if (u.startsWith('#')) {
+    document.getElementById(u.slice(1))?.scrollIntoView({ behavior: 'smooth' })
+  } else {
+    router.push(u)
   }
+}
+
+/* 渊源：摘要 + 展开全文（home.origin.* 优先，留空回退 yuanyuan.*） */
+const originExpanded = ref(false)
+const originBrief = computed(() => paras(first(h.value.origin.text, siteConfig.yuanyuan.text)))
+const originMore = computed(() => paras(first(h.value.origin.more, siteConfig.yuanyuan.more)))
+const hasMore = computed(() => originMore.value.length > 0)
+const originImage = computed(() => first(h.value.origin.image, siteConfig.yuanyuan.bg))
+const DEFAULT_QUOTE = '"参天之木，必有其根；怀山之水，必有其源；人之有祖，亦犹是焉。"'
+const originQuote = computed(() => { const q = h.value.origin.quote || DEFAULT_QUOTE; return q === '-' ? '' : q })
+const originQuoteBy = computed(() => h.value.origin.quoteBy || '—— 张澍《姓氏寻源》')
+const showQuote = computed(() => !!originQuote.value)
+
+/* 字辈 */
+const zibeiParas = computed(() => paras(h.value.zibei.text))
+const zibeiRows = computed(() => parseRows(h.value.zibei.items))
+
+/* 行列表区块 */
+const rowSections = computed(() => ['hall', 'values', 'notables', 'timeline']
+  .filter(show)
+  .map(id => ({ id, ...h.value[id], rows: parseRows(h.value[id].items) })))
+
+/* 核心功能：四个真实产品能力（点击进对应页面）；表格 home.features.items 可覆盖 */
+const DEFAULT_FEATURES = [
+  { title: '族谱树状图', desc: '从始祖到各房分支层层展开，拖拽即可调整长幼次序，几百人的脉络也一目了然', url: '/management', icon: 'user' },
+  { title: '吊线图', desc: '传统垂珠世系，长卷挂轴与册页两种体例，点击名讳即看行传与生卒葬', url: '/chart', icon: 'collection' },
+  { title: '沉眠地图', desc: '把分散各地的先人葬地标注成电子地图，扫墓寻踪不再只靠口耳相传', url: '/map', icon: 'location' },
+  { title: '排版打印', desc: '内置牒记、欧式、吊线、苏式等传统体例，一键排版导出可直接付印的谱书', url: '/print', icon: 'document' }
 ]
+const featureItems = computed(() => {
+  const rows = parseRows(h.value.features.items)
+  return rows.length ? rows : DEFAULT_FEATURES
+})
+
+/* 快捷入口：仅当表格填写 home.actions.items 才出现（默认区块已不列出，避免与核心功能重复） */
+const actionItems = computed(() => parseRows(h.value.actions.items))
+
+/* 数据速览：行格式「指标|数值」 */
+const statItems = computed(() => parseRows(h.value.stats.items))
+
+/* 家族影像 */
+const galleryItems = computed(() => (siteConfig.photos || []).filter(p => p && p.url))
 
 const scrollToOrigin = () => {
-  document.getElementById('origin-section')?.scrollIntoView({ behavior: 'smooth' })
+  const firstId = sections.value[0] || 'origin'
+  document.getElementById(secId(firstId))?.scrollIntoView({ behavior: 'smooth' })
 }
 </script>
 
@@ -146,43 +275,32 @@ const scrollToOrigin = () => {
 .home-page {
   max-width: 1200px;
   margin: 0 auto;
+  display: flex;
+  flex-direction: column;
 }
 
 /* ===== Hero 区域 ===== */
 .hero-section {
   text-align: center;
   padding: var(--space-6) var(--space-6) var(--space-8);
-  /* 主区已 margin-top:60px 让出固定顶栏，这里按剩余视口高度算，避免首屏多出一截 */
   min-height: calc(100vh - 60px);
   display: flex;
   align-items: center;
   justify-content: center;
   position: relative;
-  /* 主区已是全宽，无需 100vw + 负 margin 的 hack（窄屏会撑出横向滚动条） */
   width: 100%;
   overflow: hidden;
-
-  /* 背景图片由设置表格 assets.bg 配置（模板内联绑定） */
   background-repeat: no-repeat;
   background-position: center center;
   background-size: cover;
 }
-
 .hero-section::before {
   content: '';
   position: absolute;
   inset: 0;
-  /* 背景遮罩层 - 控制背景图片透明度 */
-  /* rgba 参数：红, 绿, 蓝, 透明度(0.0-1.0) */
-  /* 值越小背景越透明，值越大背景图片越不明显 */
   background-color: rgba(255, 255, 255, 0.6);
 }
-
-.hero-content {
-  position: relative;
-  z-index: 1;
-}
-
+.hero-content { position: relative; z-index: 1; }
 .hero-title {
   font-size: 60px;
   font-weight: 600;
@@ -191,15 +309,8 @@ const scrollToOrigin = () => {
   color: var(--color-ink);
   font-family: "Noto Serif SC", "Source Han Serif SC", "SimSun", serif;
 }
-
-.title-line {
-  display: block;
-}
-
-.title-line.accent {
-  color: #508674;
-}
-
+.title-line { display: block; }
+.title-line.accent { color: #508674; }
 .hero-desc {
   font-size: var(--text-lg);
   color: var(--color-ink-soft);
@@ -207,16 +318,9 @@ const scrollToOrigin = () => {
   margin: var(--space-6) auto 0;
   max-width: 720px;
   padding: 0 var(--space-4);
-  /* 窄屏允许折行，不再 nowrap 撑破容器 */
   white-space: normal;
 }
-
-.hero-actions {
-  display: flex;
-  justify-content: center;
-  gap: var(--space-3);
-}
-
+.hero-actions { display: flex; justify-content: center; gap: var(--space-3); }
 .hero-btn {
   padding: 0 var(--space-6);
   height: 60px;
@@ -228,21 +332,23 @@ const scrollToOrigin = () => {
   background: #508674;
   border-color: #508674;
   color: white;
-  margin-top:  var(--space-6);
+  margin-top: var(--space-6);
 }
+.hero-btn:hover { background: #3d6b5c; border-color: #3d6b5c; color: white; }
 
-.hero-btn:hover {
-  background: #3d6b5c;
-  border-color: #3d6b5c;
-  color: white;
+/* ===== 通用标题 ===== */
+.section-header { text-align: center; margin-bottom: var(--space-6); }
+.section-title {
+  font-size: 36px;
+  font-weight: 600;
+  color: var(--color-ink);
+  margin-bottom: var(--space-2);
+  font-family: "Noto Serif SC", "Source Han Serif SC", "SimSun", serif;
 }
+.section-subtitle { font-size: var(--text-base); color: var(--color-ink-muted); }
 
-/* ===== 家族渊源 ===== */
-.origin-section {
-  padding: 60px var(--space-6);
-  margin-bottom: var(--space-6);
-}
-
+/* ===== 渊源 ===== */
+.origin-section { padding: 60px var(--space-6); margin-bottom: var(--space-6); }
 .origin-content {
   display: flex;
   gap: var(--space-8);
@@ -250,11 +356,7 @@ const scrollToOrigin = () => {
   max-width: 1200px;
   margin: 0 auto var(--space-6);
 }
-
-.origin-text {
-  flex: 1;
-}
-
+.origin-text { flex: 1; }
 .origin-text h3 {
   font-size: var(--text-xl);
   font-weight: 600;
@@ -262,15 +364,19 @@ const scrollToOrigin = () => {
   margin-bottom: var(--space-4);
   font-family: "Noto Serif SC", "Source Han Serif SC", "SimSun", serif;
 }
-
 .origin-text p {
   font-size: var(--text-base);
   color: var(--color-ink-soft);
   line-height: 1.8;
   margin-bottom: var(--space-4);
 }
-
+.origin-more p { color: var(--color-ink-muted); }
+.fold-enter-active, .fold-leave-active { transition: opacity .25s ease, transform .25s ease; }
+.fold-enter-from, .fold-leave-to { opacity: 0; transform: translateY(-6px); }
 .origin-link {
+  border: 0;
+  background: none;
+  padding: 0;
   color: #508674;
   font-size: var(--text-sm);
   cursor: pointer;
@@ -278,16 +384,8 @@ const scrollToOrigin = () => {
   align-items: center;
   gap: 4px;
 }
-
-.origin-link:hover {
-  text-decoration: underline;
-}
-
-.origin-image {
-  flex: 1;
-  max-width: 520px;
-}
-
+.origin-link:hover { text-decoration: underline; }
+.origin-image { flex: 1; max-width: 520px; }
 .origin-image img {
   width: 100%;
   height: auto;
@@ -295,7 +393,6 @@ const scrollToOrigin = () => {
   object-fit: cover;
   border-radius: 16px;
 }
-
 .origin-quote {
   max-width: 1200px;
   margin: 0 auto;
@@ -304,7 +401,6 @@ const scrollToOrigin = () => {
   border-radius: 16px;
   text-align: center;
 }
-
 .origin-quote p {
   font-size: var(--text-lg);
   color: var(--color-ink-faint);
@@ -313,37 +409,68 @@ const scrollToOrigin = () => {
   margin-bottom: var(--space-2);
   font-family: "Noto Serif SC", "Source Han Serif SC", "SimSun", serif;
 }
+.origin-quote span { font-size: var(--text-sm); color: var(--color-ink-muted); }
 
-.origin-quote span {
-  font-size: var(--text-sm);
-  color: var(--color-ink-muted);
-}
-
-/* ===== 通用标题 ===== */
-.section-header {
-  text-align: center;
-  margin-bottom: var(--space-6);
-}
-
-.section-title {
-  font-size: 36px;
-  font-weight: 600;
-  color: var(--color-ink);
-  margin-bottom: var(--space-2);
-  font-family: "Noto Serif SC", "Source Han Serif SC", "SimSun", serif;
-}
-
-.section-subtitle {
-  font-size: var(--text-base);
-  color: var(--color-ink-muted);
-}
-
-/* ===== 核心功能 ===== */
-.features-section {
+/* ===== 通用内容区块 ===== */
+.list-section, .features-section, .gallery-section, .actions-section, .stats-section {
   padding: 60px var(--space-6);
   margin-bottom: var(--space-6);
 }
+.list-intro {
+  max-width: 860px;
+  margin: 0 auto var(--space-5);
+  text-align: center;
+  color: var(--color-ink-muted);
+  line-height: 1.8;
+}
+.prose-card {
+  max-width: 960px;
+  margin: 0 auto;
+  background: white;
+  border: 1px solid #e8e4de;
+  border-radius: 16px;
+  padding: var(--space-6);
+}
+.prose-intro {
+  text-align: center;
+  color: var(--color-ink-muted);
+  line-height: 1.8;
+  margin-bottom: var(--space-5);
+}
+.zibei-line {
+  font-size: 20px;
+  letter-spacing: .28em;
+  line-height: 2;
+  text-align: center;
+  color: var(--color-ink);
+  font-family: "Noto Serif SC", "Source Han Serif SC", "SimSun", serif;
+}
+.row-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: var(--space-4);
+  max-width: 1200px;
+  margin: 0 auto;
+}
+.row-grid.compact { margin-top: var(--space-5); }
+.row-card {
+  background: white;
+  border: 1px solid #e8e4de;
+  border-radius: 16px;
+  padding: var(--space-5);
+  transition: all .3s ease;
+}
+.row-card:hover { box-shadow: 0 4px 16px rgba(0,0,0,.06); border-color: #508674; }
+.row-card h3 {
+  font-size: var(--text-base);
+  color: var(--color-ink);
+  font-weight: 600;
+  margin-bottom: var(--space-2);
+  font-family: "Noto Serif SC", "Source Han Serif SC", "SimSun", serif;
+}
+.row-card p { font-size: var(--text-sm); color: var(--color-ink-muted); line-height: 1.7; }
 
+/* ===== 核心功能 ===== */
 .features-grid {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
@@ -351,22 +478,20 @@ const scrollToOrigin = () => {
   max-width: 1200px;
   margin: 0 auto;
 }
-
 .feature-card {
   background: white;
   border-radius: 16px;
   padding: var(--space-5);
   text-align: left;
   border: 1px solid #e8e4de;
-  transition: all 0.3s ease;
+  transition: all .3s ease;
 }
-
+.feature-card.clickable { cursor: pointer; }
 .feature-card:hover {
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.06);
+  box-shadow: 0 4px 16px rgba(0,0,0,.06);
   transform: translateY(-2px);
-  border: 1px solid #508674;
+  border-color: #508674;
 }
-
 .feature-icon {
   width: 48px;
   height: 48px;
@@ -376,41 +501,13 @@ const scrollToOrigin = () => {
   justify-content: center;
   margin-bottom: var(--space-3);
 }
-
-.feature-icon .el-icon {
-  font-size: 24px;
-  color: #508674;
-}
-
-.feature-icon .el-icon svg {
-  width: 24px;
-  height: 24px;
-  transition: transform 0.3s ease;
-}
-
-.feature-card:hover .feature-icon .el-icon svg {
-  transform: scale(1.5);
-}
-
-.feature-title {
-  font-size: var(--text-base);
-  font-weight: 600;
-  color: var(--color-ink);
-  margin-bottom: var(--space-2);
-}
-
-.feature-desc {
-  font-size: var(--text-sm);
-  color: var(--color-ink-muted);
-  line-height: 1.6;
-}
+.feature-icon .el-icon { font-size: 24px; color: #508674; }
+.feature-icon .el-icon svg { width: 24px; height: 24px; transition: transform .3s ease; }
+.feature-card:hover .feature-icon .el-icon svg { transform: scale(1.5); }
+.feature-title { font-size: var(--text-base); font-weight: 600; color: var(--color-ink); margin-bottom: var(--space-2); }
+.feature-desc { font-size: var(--text-sm); color: var(--color-ink-muted); line-height: 1.6; }
 
 /* ===== 家族影像 ===== */
-.gallery-section {
-  padding: 60px var(--space-6);
-  margin-bottom: var(--space-6);
-}
-
 .gallery-grid {
   display: grid;
   grid-template-columns: repeat(5, 1fr);
@@ -418,95 +515,90 @@ const scrollToOrigin = () => {
   max-width: 1200px;
   margin: 0 auto;
 }
-
-.gallery-item {
-  position: relative;
-  border-radius: 8px;
-  overflow: hidden;
-  cursor: pointer;
-  aspect-ratio: 3/4;
-}
-
-.gallery-image {
-  position: relative;
-  width: 100%;
-  height: 100%;
-}
-
-.gallery-image img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  transition: transform 0.5s ease;
-}
-
-.gallery-item:hover .gallery-image img {
-  transform: scale(1.05);
-}
-
+.gallery-item { position: relative; border-radius: 8px; overflow: hidden; cursor: pointer; aspect-ratio: 3/4; }
+.gallery-image { position: relative; width: 100%; height: 100%; }
+.gallery-image img { width: 100%; height: 100%; object-fit: cover; transition: transform .5s ease; }
+.gallery-item:hover .gallery-image img { transform: scale(1.05); }
 .gallery-overlay {
   position: absolute;
   inset: 0;
-  background: linear-gradient(
-    to top,
-    rgba(0, 0, 0, 0.6) 0%,
-    transparent 60%
-  );
+  background: linear-gradient(to top, rgba(0,0,0,.6) 0%, transparent 60%);
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
   padding: var(--space-3);
 }
+.gallery-caption { font-size: var(--text-sm); color: white; font-weight: 500; }
 
-.gallery-caption {
-  font-size: var(--text-sm);
-  color: white;
-  font-weight: 500;
+/* ===== 快捷入口 ===== */
+.action-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: var(--space-3);
+  max-width: 1200px;
+  margin: 0 auto;
 }
+.action-card {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  text-align: left;
+  padding: var(--space-4);
+  background: white;
+  border: 1px solid #e8e4de;
+  border-radius: 14px;
+  cursor: pointer;
+  transition: all .25s ease;
+}
+.action-card:hover { border-color: #508674; box-shadow: 0 4px 14px rgba(0,0,0,.05); }
+.action-icon {
+  flex: 0 0 42px;
+  height: 42px;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: #eef3f0;
+  color: #508674;
+}
+.action-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.action-text b { color: var(--color-ink); font-size: var(--text-base); }
+.action-text small { color: var(--color-ink-muted); font-size: var(--text-sm); }
+.action-arrow { margin-left: auto; color: #508674; }
+
+/* ===== 数据速览 ===== */
+.stat-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: var(--space-4);
+  max-width: 1200px;
+  margin: 0 auto;
+}
+.stat-card {
+  text-align: center;
+  padding: var(--space-5);
+  background: white;
+  border: 1px solid #e8e4de;
+  border-radius: 16px;
+}
+.stat-card strong { display: block; font-size: 32px; color: #508674; font-weight: 600; }
+.stat-card span { color: var(--color-ink-muted); font-size: var(--text-sm); }
 
 /* 响应式 */
 @media (max-width: 1024px) {
-  .hero-title {
-    font-size: 36px;
-  }
-
-  .origin-content {
-    flex-direction: column;
-    gap: var(--space-5);
-  }
-
-  .origin-image {
-    max-width: 100%;
-  }
-
-  .features-grid.gallery-grid {
-    grid-template-columns: repeat(3, 1fr);
-  }
-
-  .footer-content {
-    grid-template-columns: repeat(2, 1fr);
-  }
+  .hero-title { font-size: 36px; }
+  .origin-content { flex-direction: column; gap: var(--space-5); }
+  .origin-image { max-width: 100%; }
+  .features-grid { grid-template-columns: repeat(2, 1fr); }
+  .gallery-grid { grid-template-columns: repeat(3, 1fr); }
 }
-
 @media (max-width: 640px) {
-  .hero-section {
-    padding: 60px var(--space-4) 40px;
+  .hero-section { padding: 60px var(--space-4) 40px; }
+  .hero-title { font-size: 28px; }
+  .features-grid, .gallery-grid { grid-template-columns: repeat(2, 1fr); }
+  .origin-section, .list-section, .features-section, .gallery-section, .actions-section, .stats-section {
+    padding: 40px var(--space-4);
   }
-
-  .hero-title {
-    font-size: 28px;
-  }
-
-  .features-grid {
-    grid-template-columns: 1fr;
-  }
-
-  .gallery-grid {
-    grid-template-columns: repeat(2, 1fr);
-  }
-
-  .actions-grid {
-    grid-template-columns: 1fr;
-  }
+  .section-title { font-size: 28px; }
 }
 </style>
