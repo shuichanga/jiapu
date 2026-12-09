@@ -468,7 +468,7 @@ const scrollToOrigin = () => {
   margin-bottom: var(--space-2);
   font-family: "Noto Serif SC", "Source Han Serif SC", "SimSun", serif;
 }
-.row-card p { font-size: var(--text-sm); color: var(--color-ink-muted); line-height: 1.7; }
+.row-card p { font-size: var(--text-sm); color: var(--color-ink-muted); line-height: 1.7; white-space: pre-line; }
 
 /* ===== 核心功能 ===== */
 .features-grid {
@@ -505,7 +505,7 @@ const scrollToOrigin = () => {
 .feature-icon .el-icon svg { width: 24px; height: 24px; transition: transform .3s ease; }
 .feature-card:hover .feature-icon .el-icon svg { transform: scale(1.5); }
 .feature-title { font-size: var(--text-base); font-weight: 600; color: var(--color-ink); margin-bottom: var(--space-2); }
-.feature-desc { font-size: var(--text-sm); color: var(--color-ink-muted); line-height: 1.6; }
+.feature-desc { font-size: var(--text-sm); color: var(--color-ink-muted); line-height: 1.6; white-space: pre-line; }
 
 /* ===== 家族影像 ===== */
 .gallery-grid {
@@ -563,7 +563,7 @@ const scrollToOrigin = () => {
 }
 .action-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .action-text b { color: var(--color-ink); font-size: var(--text-base); }
-.action-text small { color: var(--color-ink-muted); font-size: var(--text-sm); }
+.action-text small { color: var(--color-ink-muted); font-size: var(--text-sm); white-space: pre-line; }
 .action-arrow { margin-left: auto; color: #508674; }
 
 /* ===== 数据速览 ===== */

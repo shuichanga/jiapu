@@ -123,6 +123,16 @@
 - _LINK_ 可填站内路由（`/chart`）或页内锚点（`#sec-zibei`）；留空则卡片不可点。
 - ICON 可用：`grid`、`reading`、`user`、`search`、`collection`、`school`、`location`、`star`、`flag`、`document`、`calendar`、`picture`、`data`；留空默认 `grid`。
 
+### 卡片内换行
+
+单元格里**真实换行 = 新卡片**。若想在**同一张卡片内**另起一行（如堂联写多对），在值里写字面量 `\n`（反斜杠 + 小写 n），页面会显示为换行：
+
+```
+堂联|上联：汝南世泽\n下联：饶氏家声\n横批：根深叶茂
+```
+
+填进 `home.hall.items` 后，页面上是**一张**「堂联」卡片，说明分三行显示。标题、说明都支持 `\n`；链接与图标段不解析。数据速览的「数值」列不建议换行。
+
 ## 三、区块 id 表（`home.sections` 可用值）
 
 | id | 区块 | 默认是否显示 |

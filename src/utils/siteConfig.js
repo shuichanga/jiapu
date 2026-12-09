@@ -175,11 +175,13 @@ function parsePhotos(value) {
 }
 
 /* 多行列表文本 → [{title,desc,url,icon}]；行格式「标题|说明|链接|图标」
- * 图标可填内置名（grid/reading/user/search/book/campus/place/star/flag） */
+ * 图标可填内置名（grid/reading/user/search/book/campus/place/star/flag）
+ * 单元格内换行 = 新卡片；卡片内想换行写字面 \n（反斜杠+n），此处转为真实换行符。 */
 export function parseRows(value) {
+  const nl = s => String(s || '').replace(/\\n/g, '\n')
   return String(value || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean).map(line => {
     const p = line.split('|').map(s => s.trim())
-    return { title: p[0] || '', desc: p[1] || '', url: p[2] || '', icon: p[3] || '' }
+    return { title: nl(p[0]), desc: nl(p[1]), url: p[2] || '', icon: p[3] || '' }
   }).filter(r => r.title)
 }
 
