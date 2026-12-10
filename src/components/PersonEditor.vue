@@ -112,7 +112,15 @@
           <el-input v-model="form.death_date" placeholder="逝世日期" />
         </div>
       </el-form-item>
-      
+
+      <el-form-item label="在世状态">
+        <el-select v-model="form.life_status" placeholder="未填" clearable style="width: 100%">
+          <el-option label="在世" value="在世" />
+          <el-option label="已故" value="已故" />
+        </el-select>
+        <div class="field-hint">填写逝世日期会自动标为「已故」；留空即「未填」，可在统计页补录。</div>
+      </el-form-item>
+
       <el-form-item label="享年">
         <el-input-number v-model="form.age_at_death" :min="0" :max="150" placeholder="请输入享年" />
       </el-form-item>
@@ -406,6 +414,7 @@ const form = reactive({
   generation: 1,
   birth_date: null,
   death_date: null,
+  life_status: '',
   age_at_death: null,
   zibei: '',
   tomb_address: '',
@@ -472,6 +481,12 @@ const bioPreviewText = computed(() => {
 /* 把实时拼接结果上抛给父级：族谱树下方的浮动气泡要显示同一份文本。
  * 仍只算一次（computed 缓存），这里仅做事件转发。 */
 watch(bioPreviewText, text => emit('preview-change', text), { immediate: true })
+
+/* 在世状态联动：填逝世日期 → 自动标已故；清空逝世日期且当前为已故 → 回到未填 */
+watch(() => form.death_date, (val) => {
+  if (val != null && String(val).trim() !== '') form.life_status = '已故'
+  else if (form.life_status === '已故') form.life_status = ''
+})
 
 const personOptionLabel = (p) => `${p.name}（${p.generation || '?'}世）`
 
@@ -779,6 +794,7 @@ watch(() => props.person, async (newPerson) => {
       generation: newPerson.generation || 1,
       birth_date: newPerson.birth_date || null,
       death_date: newPerson.death_date || null,
+      life_status: newPerson.life_status || '',
       age_at_death: newPerson.age_at_death || null,
       zibei: newPerson.zibei || '',
       tomb_address: newPerson.tomb_address || '',
@@ -1390,5 +1406,12 @@ const addChildToMother = async (childId) => {
   font-size: var(--text-sm);
   color: var(--color-neutral-500);
   margin-top: var(--space-1);
+}
+
+.field-hint {
+  font-size: var(--text-xs);
+  color: var(--color-neutral-500);
+  line-height: 1.5;
+  margin-top: 2px;
 }
 </style>

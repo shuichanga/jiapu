@@ -1,4 +1,4 @@
-import { reactive } from 'vue'
+import { reactive, ref } from 'vue'
 
 /* ================================================================
  * 站点配置层：环境变量（基础设施层）+ 设置表格（运营配置层）
@@ -270,6 +270,34 @@ export function applySeo() {
   })
 }
 
+/* 网站 favicon 地址（响应式）：公版 /favicon.ico；私版 /favicon-private.ico。
+ * 私版图标文件缺失时回退默认。此地址同时写入 <link rel=icon> 并供导航条 LOGO 等处复用，
+ * 保证浏览器标签图标与站内 LOGO 始终一致。 */
+export const siteFavicon = ref(env.siteMode === 'private' ? '/favicon-private.ico' : '/favicon.ico')
+
+export function initFavicon() {
+  const apply = (href) => {
+    siteFavicon.value = href
+    if (typeof document === 'undefined') return
+    let link = document.querySelector('link[rel~="icon"]')
+    if (!link) {
+      link = document.createElement('link')
+      link.rel = 'icon'
+      document.head.appendChild(link)
+    }
+    link.type = 'image/x-icon'
+    link.href = href
+  }
+  apply(siteFavicon.value)
+  if (env.siteMode === 'private') {
+    /* 私版图标没放文件时回退默认，避免 404 破图 */
+    const probe = new Image()
+    probe.onload = () => apply('/favicon-private.ico')
+    probe.onerror = () => apply('/favicon.ico')
+    probe.src = '/favicon-private.ico'
+  }
+}
+
 let loadPromise = null
 export function loadSiteConfig() {
   if (loadPromise) return loadPromise
@@ -287,4 +315,4 @@ export function loadSiteConfig() {
   return loadPromise
 }
 
-export default { env, siteConfig, loadSiteConfig, applyConfigPayload, applySeo, parseRows, isPublic, isPrivate }
+export default { env, siteConfig, loadSiteConfig, applyConfigPayload, applySeo, siteFavicon, initFavicon, parseRows, isPublic, isPrivate }

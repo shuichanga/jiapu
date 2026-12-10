@@ -20,6 +20,7 @@ function runCreateTables(target) {
       generation INTEGER DEFAULT 1,
       birth_date TEXT,
       death_date TEXT,
+      life_status TEXT,
       age_at_death INTEGER,
       burial_place TEXT,
       tomb_address TEXT,
@@ -154,6 +155,77 @@ function resolveFatherId(childId) {
   return fathers[0] || fatherId || null
 }
 
+/* 导入去重键：谱名 + 性别 + 代数（同名同性别同代视为疑似重复） */
+function dedupeKey(p) {
+  return `${String(p.name || '').trim()}|${p.gender}|${Math.floor(+p.generation || 1)}`
+}
+
+/* 在世状态归一：三态 '在世' / '已故' / ''（未填）；填了逝世日期即视为已故，其余按用户所选 */
+function normalizeLifeStatus(status, deathDate) {
+  if (deathDate != null && String(deathDate).trim() !== '') return '已故'
+  const s = String(status == null ? '' : status).trim()
+  return s === '在世' || s === '已故' ? s : ''
+}
+
+/* ===== 始祖分支导出辅助：以某人为根，沿亲子关系向下收集直系，再补配偶 ===== */
+function readIdList(source, sql, params = []) {
+  const stmt = source.prepare(sql)
+  stmt.bind(params)
+  const ids = []
+  while (stmt.step()) ids.push(String(stmt.getAsObject().id))
+  stmt.free()
+  return ids
+}
+
+function collectBranchLineage(source, rootId) {
+  const lineage = new Set([String(rootId)])
+  let changed = true
+  while (changed) {
+    changed = false
+    for (const pid of Array.from(lineage)) {
+      for (const id of readIdList(source, 'SELECT child_id AS id FROM parent_child WHERE parent_id = ?', [pid])) {
+        if (!lineage.has(id)) { lineage.add(id); changed = true }
+      }
+      for (const id of readIdList(source, 'SELECT id FROM persons WHERE father_id = ? OR mother_id = ?', [pid, pid])) {
+        if (!lineage.has(id)) { lineage.add(id); changed = true }
+      }
+    }
+  }
+  return lineage
+}
+
+function collectBranchSpouses(source, lineage) {
+  const spouses = new Set()
+  const stmt = source.prepare('SELECT husband_id, wife_id FROM marriages')
+  while (stmt.step()) {
+    const row = stmt.getAsObject()
+    const h = String(row.husband_id || '')
+    const w = String(row.wife_id || '')
+    if (lineage.has(h) && !lineage.has(w)) spouses.add(w)
+    else if (lineage.has(w) && !lineage.has(h)) spouses.add(h)
+  }
+  stmt.free()
+  return spouses
+}
+
+/* 读取导出文件里的分支标记（新格式）；老文件返回空集 */
+function readBranchMeta(source) {
+  const lineage = new Set()
+  let rootId = null
+  const tables = source.exec("SELECT name FROM sqlite_master WHERE type='table'")?.[0]?.values || []
+  if (!tables.some(r => String(r[0]) === 'branch_meta')) return { lineage, rootId }
+  const stmt = source.prepare('SELECT kind, person_id FROM branch_meta')
+  while (stmt.step()) {
+    const r = stmt.getAsObject()
+    const id = String(r.person_id || '')
+    if (!id) continue
+    if (r.kind === 'root') rootId = id
+    if (r.kind === 'lineage') lineage.add(id)
+  }
+  stmt.free()
+  return { lineage, rootId }
+}
+
 /* 写 persons.排行（单行，仅改该列与 updated_at） */
 function writeRank(personId, rankText) {
   db.run('UPDATE persons SET 排行 = ?, updated_at = ? WHERE id = ?', [
@@ -246,6 +318,540 @@ export const GenealogyDB = {
     const data = out.export()
     out.close()
     return { data, personCount, genStart: lo, genEnd: realEnd }
+  },
+
+  /* 始祖分支预览：直系后代 + 配偶，用于导出弹窗人数/代数提示 */
+  getBranchInfo(rootId) {
+    if (!db) throw new Error('数据库未加载')
+    const rid = String(rootId)
+    const exists = db.exec('SELECT id FROM persons WHERE id = ?', [rid])
+    if (!exists.length || !exists[0].values.length) throw new Error('所选始祖不存在')
+    const lineage = collectBranchLineage(db, rid)
+    const spouses = collectBranchSpouses(db, lineage)
+    const ids = new Set([...lineage, ...spouses])
+    const rows = this.getAllPersons().filter(p => ids.has(String(p.id)))
+    const gens = rows.map(p => Math.floor(+p.generation || 1))
+    return {
+      rootId: rid,
+      personCount: rows.length,
+      lineageCount: lineage.size,
+      spouseCount: spouses.size,
+      genMin: gens.length ? Math.min(...gens) : 1,
+      genMax: gens.length ? Math.max(...gens) : 1
+    }
+  },
+
+  /* 按始祖导出分支 .db：根 + 全部直系后代 + 各自配偶；写入 branch_meta 供导入识别 */
+  async exportBranchDb({ rootId, readPhoto } = {}) {
+    if (!db) throw new Error('数据库未加载')
+    const rid = String(rootId)
+    const rootCheck = db.exec('SELECT id, name FROM persons WHERE id = ?', [rid])
+    if (!rootCheck.length || !rootCheck[0].values.length) throw new Error('所选始祖不存在')
+    const rootName = String(rootCheck[0].values[0][1] || '未命名')
+
+    const SQL = await initSqlJs({ locateFile: file => wasmUrl })
+    const out = new SQL.Database(db.export())
+    try {
+      const lineage = collectBranchLineage(out, rid)
+      const spouses = collectBranchSpouses(out, lineage)
+      const keep = new Set([...lineage, ...spouses])
+      const marks = Array.from(keep, () => '?').join(',')
+      out.run(`DELETE FROM persons WHERE id NOT IN (${marks})`, Array.from(keep))
+      out.run('DELETE FROM parent_child WHERE parent_id NOT IN (SELECT id FROM persons) OR child_id NOT IN (SELECT id FROM persons)')
+      out.run('DELETE FROM marriages WHERE husband_id NOT IN (SELECT id FROM persons) OR wife_id NOT IN (SELECT id FROM persons)')
+
+      /* 始祖与外来配偶在分支内都是"顶层"，清掉范围外父母引用 */
+      for (const id of [rid, ...spouses]) {
+        out.run('DELETE FROM parent_child WHERE child_id = ?', [id])
+        out.run(`UPDATE persons SET father_id = NULL, mother_id = NULL, bf_id = NULL, jt_id = NULL WHERE id = ?`, [id])
+      }
+      /* 外来配偶与直系配偶同代：导入后代数重算时一起平移 */
+      for (const sid of spouses) {
+        const mStmt = out.prepare('SELECT husband_id, wife_id FROM marriages WHERE husband_id = ? OR wife_id = ?')
+        mStmt.bind([sid, sid])
+        let partner = null
+        while (mStmt.step()) {
+          const m = mStmt.getAsObject()
+          const h = String(m.husband_id || '')
+          const w = String(m.wife_id || '')
+          if (lineage.has(h) && w === sid) partner = h
+          else if (lineage.has(w) && h === sid) partner = w
+        }
+        mStmt.free()
+        if (partner) {
+          out.run('UPDATE persons SET generation = (SELECT generation FROM persons WHERE id = ?) WHERE id = ?', [partner, sid])
+        }
+      }
+
+      /* 照片内嵌 */
+      out.run('DELETE FROM photos')
+      const reader = readPhoto || ((p) => GenealogyDB.getPhoto(p))
+      const kept = out.exec('SELECT id, photo_path FROM persons WHERE photo_path IS NOT NULL')
+      if (kept.length) {
+        const ins = out.prepare('INSERT INTO photos (file_name, photo_data) VALUES (?,?)')
+        for (const r of kept[0].values) {
+          const path = String(r[1])
+          try {
+            const dataUrl = await reader(path)
+            if (dataUrl) ins.run([path, String(dataUrl)])
+          } catch (e) { /* 读不到的照片跳过 */ }
+        }
+        ins.free()
+      }
+
+      /* 分支标记：root 为挂接点，lineage 为不可当作配偶挂接的直系人员 */
+      out.run('CREATE TABLE IF NOT EXISTS branch_meta (kind TEXT NOT NULL, person_id TEXT NOT NULL)')
+      const meta = out.prepare('INSERT INTO branch_meta (kind, person_id) VALUES (?, ?)')
+      meta.run(['root', rid])
+      for (const lid of lineage) meta.run(['lineage', lid])
+      meta.free()
+
+      const gens = out.exec('SELECT generation FROM persons')
+      const genList = gens.length ? gens[0].values.map(r => Math.floor(+r[0] || 1)) : [1]
+      const cnt = out.exec('SELECT COUNT(*) FROM persons')
+      const personCount = cnt.length ? +cnt[0].values[0][0] : 0
+      const data = out.export()
+      return { data, personCount, genStart: Math.min(...genList), genEnd: Math.max(...genList), rootId: rid, rootName }
+    } finally {
+      out.close()
+    }
+  },
+
+  /* ============ 导入合并：读取子集 .db（只读预览，不改当前库） ============ */
+  async inspectImportDb(buffer) {
+    const SQL = await initSqlJs({ locateFile: file => wasmUrl })
+    let incoming
+    try {
+      incoming = new SQL.Database(new Uint8Array(buffer))
+    } catch (e) {
+      throw new Error('无法读取该 .db 文件')
+    }
+    try {
+      const tableNames = (incoming.exec("SELECT name FROM sqlite_master WHERE type='table'")?.[0]?.values || [])
+        .map(r => String(r[0]))
+      if (!tableNames.includes('persons')) throw new Error('文件中没有 persons 表，不是有效的族谱数据库')
+
+      const persons = []
+      const pStmt = incoming.prepare('SELECT * FROM persons')
+      while (pStmt.step()) persons.push(pStmt.getAsObject())
+      pStmt.free()
+      if (!persons.length) throw new Error('导入文件中没有人员数据')
+
+      const ids = new Set(persons.map(p => String(p.id)))
+      const childIds = new Set()
+      if (tableNames.includes('parent_child')) {
+        const cStmt = incoming.prepare('SELECT parent_id, child_id FROM parent_child')
+        while (cStmt.step()) {
+          const rel = cStmt.getAsObject()
+          if (ids.has(String(rel.parent_id))) childIds.add(String(rel.child_id))
+        }
+        cStmt.free()
+      }
+      persons.forEach(p => {
+        if (p.father_id && ids.has(String(p.father_id))) childIds.add(String(p.id))
+        if (p.mother_id && ids.has(String(p.mother_id))) childIds.add(String(p.id))
+      })
+
+      /* 外来配偶没有本集内的父母，不能当作顶层人员挂接 */
+      const outsideSpouseIds = new Set()
+      if (tableNames.includes('marriages')) {
+        const mStmt = incoming.prepare('SELECT husband_id, wife_id FROM marriages')
+        while (mStmt.step()) {
+          const m = mStmt.getAsObject()
+          const h = String(m.husband_id || '')
+          const w = String(m.wife_id || '')
+          if (!ids.has(h) || !ids.has(w)) continue
+          const hHasParent = childIds.has(h)
+          const wHasParent = childIds.has(w)
+          if (!wHasParent) outsideSpouseIds.add(w)
+          if (!hHasParent && childIds.has(w)) outsideSpouseIds.add(h)
+        }
+        mStmt.free()
+      }
+      const meta = readBranchMeta(incoming)
+      const roots = persons
+        .filter(p => {
+          const id = String(p.id)
+          if (childIds.has(id)) return false
+          if (meta.lineage.size) return meta.lineage.has(id)
+          return !outsideSpouseIds.has(id)
+        })
+        .map(p => ({ id: String(p.id), name: p.name || '未命名', generation: Math.floor(+p.generation || 1) }))
+
+      let photoCount = 0
+      if (tableNames.includes('photos')) {
+        const r = incoming.exec('SELECT COUNT(*) FROM photos')
+        photoCount = r.length ? +r[0].values[0][0] : 0
+      }
+
+      const duplicates = []
+      if (db) {
+        const existing = this.getAllPersons()
+        const byId = new Map(existing.map(p => [String(p.id), p]))
+        const byKey = new Map()
+        existing.forEach(p => {
+          const key = dedupeKey(p)
+          if (!byKey.has(key)) byKey.set(key, p)
+        })
+        persons.forEach(p => {
+          const idHit = byId.get(String(p.id))
+          const hit = idHit || byKey.get(dedupeKey(p))
+          if (hit) {
+            duplicates.push({
+              id: String(p.id),
+              name: p.name || '未命名',
+              gender: p.gender,
+              generation: Math.floor(+p.generation || 1),
+              existingId: String(hit.id),
+              existingName: hit.name || '未命名',
+              reason: idHit ? 'ID 相同' : '同名同性别同代'
+            })
+          }
+        })
+      }
+
+      const gens = persons.map(p => Math.floor(+p.generation || 1))
+      return {
+        personCount: persons.length,
+        genMin: Math.min(...gens),
+        genMax: Math.max(...gens),
+        roots,
+        photoCount,
+        duplicates,
+        hasBranchMeta: meta.lineage.size > 0
+      }
+    } finally {
+      incoming.close()
+    }
+  },
+
+  /* ============ 导入合并：事务内映射到新 ID、挂接到目标、递归重算代数 ============ */
+  async importAndMergeDb({ buffer, targetPersonId, duplicatePolicy = {} }) {
+    if (!db) throw new Error('当前族谱未加载')
+    if (dbSource === 'online') throw new Error('在线库只读，请打开本地族谱后再合并')
+
+    const tStmt = db.prepare('SELECT * FROM persons WHERE id = ?')
+    tStmt.bind([targetPersonId])
+    let target = null
+    if (tStmt.step()) target = tStmt.getAsObject()
+    tStmt.free()
+    if (!target) throw new Error('插入目标人员不存在')
+
+    const SQL = await initSqlJs({ locateFile: file => wasmUrl })
+    let incoming
+    try {
+      incoming = new SQL.Database(new Uint8Array(buffer))
+    } catch (e) {
+      throw new Error('无法读取该 .db 文件')
+    }
+
+    try {
+      const tableNames = (incoming.exec("SELECT name FROM sqlite_master WHERE type='table'")?.[0]?.values || [])
+        .map(r => String(r[0]))
+      if (!tableNames.includes('persons')) throw new Error('文件中没有 persons 表，不是有效的族谱数据库')
+
+      const readAll = (sql) => {
+        const s = incoming.prepare(sql)
+        const rows = []
+        while (s.step()) rows.push(s.getAsObject())
+        s.free()
+        return rows
+      }
+      const inPersons = readAll('SELECT * FROM persons')
+      const inPC = tableNames.includes('parent_child') ? readAll('SELECT * FROM parent_child') : []
+      const inMarriages = tableNames.includes('marriages') ? readAll('SELECT * FROM marriages') : []
+      const inPhotos = tableNames.includes('photos') ? readAll('SELECT file_name, photo_data FROM photos') : []
+      const inZibei = tableNames.includes('zibei') ? readAll('SELECT name, sort_order FROM zibei') : []
+      const meta = readBranchMeta(incoming)
+      const inIds = new Set(inPersons.map(p => String(p.id)))
+
+      /* 外来配偶：本集内没有父母，但通过婚姻挂在直系成员名下，绝不能当顶层挂接 */
+      const childIds = new Set()
+      for (const rel of inPC) {
+        if (inIds.has(String(rel.parent_id)) && inIds.has(String(rel.child_id))) {
+          childIds.add(String(rel.child_id))
+        }
+      }
+      inPersons.forEach(p => {
+        if (p.father_id && inIds.has(String(p.father_id))) childIds.add(String(p.id))
+        if (p.mother_id && inIds.has(String(p.mother_id))) childIds.add(String(p.id))
+      })
+      const outsideSpouseIds = new Set()
+      for (const m of inMarriages) {
+        const h = String(m.husband_id || '')
+        const w = String(m.wife_id || '')
+        if (!inIds.has(h) || !inIds.has(w)) continue
+        if (!childIds.has(w)) outsideSpouseIds.add(w)
+        if (!childIds.has(h) && childIds.has(w)) outsideSpouseIds.add(h)
+      }
+      const isLineage = (oldId) => meta.lineage.size
+        ? meta.lineage.has(String(oldId))
+        : !outsideSpouseIds.has(String(oldId))
+
+      /* 去重：ID 命中或同名同性别同代 → 默认跳过并映射到库内人员；policy='import' 强制导入 */
+      const existing = this.getAllPersons()
+      const byId = new Map(existing.map(p => [String(p.id), p]))
+      const byKey = new Map()
+      existing.forEach(p => {
+        const key = dedupeKey(p)
+        if (!byKey.has(key)) byKey.set(key, p)
+      })
+      const idMap = new Map()
+      const addedRecords = []
+      let skipped = 0
+      inPersons.forEach(p => {
+        const oid = String(p.id)
+        const idHit = byId.get(oid)
+        const hit = idHit || byKey.get(dedupeKey(p))
+        if (hit && duplicatePolicy[oid] !== 'import') {
+          idMap.set(oid, String(hit.id))
+          skipped++
+        } else {
+          const newId = uuidv4()
+          idMap.set(oid, newId)
+          addedRecords.push({ old: p, newId })
+        }
+      })
+      const newIds = new Set(addedRecords.map(r => r.newId))
+      const now = new Date().toISOString()
+      let warnings = 0
+
+      db.run('BEGIN TRANSACTION')
+      try {
+        /* 1. 人员：一律新 UUID，父/母字段先置空，稍后按映射回填 */
+        const insPerson = db.prepare(`
+          INSERT INTO persons (id, name, hui, gender, generation, birth_date, death_date, life_status, age_at_death,
+            burial_place, tomb_address, tomb_lng, tomb_lat, zibei, zi, hao, 排行, father_id, mother_id,
+            bf_id, jt_id, parent_relationship, family_relationship, occupation, official_title, education,
+            achievements, evaluation, bio, photo_path, shang, created_at, updated_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `)
+        const fieldRefs = []
+        for (const { old, newId } of addedRecords) {
+          insPerson.run([
+            newId, old.name || null, old.hui || null, old.gender || null, Math.floor(+old.generation || 1),
+            old.birth_date || null, old.death_date || null,
+            normalizeLifeStatus(old.life_status, old.death_date),
+            old.age_at_death != null ? +old.age_at_death : null,
+            old.burial_place || null, old.tomb_address || null,
+            old.tomb_lng != null ? +old.tomb_lng : null,
+            old.tomb_lat != null ? +old.tomb_lat : null,
+            old.zibei || null, old.zi || null, old.hao || null, old['排行'] || null,
+            null, null, null, null,
+            old.parent_relationship || null, old.family_relationship || null,
+            old.occupation || null, old.official_title || null, old.education || null,
+            old.achievements || null, old.evaluation || null, old.bio || null,
+            old.photo_path || null, old.shang ? 1 : 0, now, now
+          ])
+          fieldRefs.push({
+            newId,
+            father_id: old.father_id ? idMap.get(String(old.father_id)) || null : null,
+            mother_id: old.mother_id ? idMap.get(String(old.mother_id)) || null : null,
+            bf_id: old.bf_id ? idMap.get(String(old.bf_id)) || null : null,
+            jt_id: old.jt_id ? idMap.get(String(old.jt_id)) || null : null
+          })
+        }
+        insPerson.free()
+
+        /* 2. 亲子关系：按 ID 映射重建，跳过重复与冲突（唯一父/母） */
+        const insPc = db.prepare('INSERT INTO parent_child (id, parent_id, child_id, relation_type, sort_order) VALUES (?, ?, ?, ?, ?)')
+        const parentGender = new Map(inPersons.map(p => [String(p.id), p.gender]))
+        for (const rel of inPC) {
+          const pid = idMap.get(String(rel.parent_id))
+          const cid = idMap.get(String(rel.child_id))
+          if (!pid || !cid) continue
+          let dup = db.prepare('SELECT id FROM parent_child WHERE parent_id = ? AND child_id = ?')
+          dup.bind([pid, cid])
+          const exists = dup.step()
+          dup.free()
+          if (exists) continue
+          let rtype = rel.relation_type
+          if (rtype !== 'father' && rtype !== 'mother') {
+            rtype = parentGender.get(String(rel.parent_id)) === 'F' ? 'mother' : 'father'
+          }
+          if (rtype === 'father' || rtype === 'mother') {
+            dup = db.prepare('SELECT id FROM parent_child WHERE child_id = ? AND relation_type = ? LIMIT 1')
+            dup.bind([cid, rtype])
+            const conflict = dup.step()
+            dup.free()
+            if (conflict) { warnings++; continue }
+          }
+          let orderQ = db.prepare('SELECT MAX(sort_order) FROM parent_child WHERE parent_id = ?')
+          orderQ.bind([pid])
+          let order = 0
+          if (orderQ.step()) order = +orderQ.get()[0] || 0
+          orderQ.free()
+          insPc.run([uuidv4(), pid, cid, rtype, order + 1])
+        }
+        insPc.free()
+
+        /* 3. 婚姻关系：按映射重建，夫妻都在映射内才导入 */
+        const insMar = db.prepare('INSERT INTO marriages (id, husband_id, wife_id, marriage_order, marriage_date, marriage_type) VALUES (?, ?, ?, ?, ?, ?)')
+        for (const m of inMarriages) {
+          const h = idMap.get(String(m.husband_id))
+          const w = idMap.get(String(m.wife_id))
+          if (!h || !w) continue
+          const dup = db.prepare('SELECT id FROM marriages WHERE husband_id = ? AND wife_id = ?')
+          dup.bind([h, w])
+          const exists = dup.step()
+          dup.free()
+          if (exists) continue
+          insMar.run([uuidv4(), h, w, +m.marriage_order || 1, m.marriage_date || null, m.marriage_type || null])
+        }
+        insMar.free()
+
+        /* 4. 内嵌照片与字辈：仅补库内缺失项 */
+        const photoPaths = new Map()
+        inPhotos.forEach(ph => {
+          const key = String(ph.file_name)
+          if (!photoPaths.has(key)) photoPaths.set(key, String(ph.photo_data))
+        })
+        const insPhoto = db.prepare('INSERT INTO photos (file_name, photo_data) VALUES (?, ?)')
+        for (const { old } of addedRecords) {
+          const path = old.photo_path
+          if (!path || !photoPaths.has(String(path))) continue
+          const dup = db.prepare('SELECT id FROM photos WHERE file_name = ? LIMIT 1')
+          dup.bind([String(path)])
+          const exists = dup.step()
+          dup.free()
+          if (!exists) insPhoto.run([String(path), photoPaths.get(String(path))])
+        }
+        insPhoto.free()
+        const insZibei = db.prepare('INSERT INTO zibei (name, sort_order) VALUES (?, ?)')
+        for (const z of inZibei) {
+          if (!z.name) continue
+          const dup = db.prepare('SELECT id FROM zibei WHERE name = ?')
+          dup.bind([z.name])
+          const exists = dup.step()
+          dup.free()
+          if (!exists) insZibei.run([z.name, +z.sort_order || 0])
+        }
+        insZibei.free()
+
+        /* 5. 父/母字段双轨回填：优先取实际写入的 parent_child */
+        for (const ref of fieldRefs) {
+          const s = db.prepare('SELECT parent_id, relation_type FROM parent_child WHERE child_id = ?')
+          s.bind([ref.newId])
+          while (s.step()) {
+            const r = s.getAsObject()
+            if (r.relation_type === 'father') ref.father_id = r.parent_id
+            if (r.relation_type === 'mother') ref.mother_id = r.parent_id
+          }
+          s.free()
+        }
+        const updRefs = db.prepare('UPDATE persons SET father_id = ?, mother_id = ?, bf_id = ?, jt_id = ?, updated_at = ? WHERE id = ?')
+        for (const ref of fieldRefs) {
+          updRefs.run([ref.father_id, ref.mother_id, ref.bf_id, ref.jt_id, now, ref.newId])
+        }
+        updRefs.free()
+
+        /* 6. 顶层人员挂到目标名下：只挂直系根，配偶由 marriages 承载 */
+        const roots = addedRecords.filter(r => {
+          const oid = String(r.old.id)
+          if (childIds.has(oid)) return false
+          if (meta.lineage.size) {
+            return meta.rootId ? oid === meta.rootId : meta.lineage.has(oid)
+          }
+          return isLineage(oid)
+        })
+        const relType = target.gender === 'F' ? 'mother' : 'father'
+        const field = relType === 'mother' ? 'mother_id' : 'father_id'
+        const updRoot = db.prepare(`UPDATE persons SET ${field} = ?, updated_at = ? WHERE id = ?`)
+        for (const r of roots) {
+          const res = this.addParentChild(targetPersonId, r.newId, relType)
+          if (!res.ok && res.reason !== 'exists') warnings++
+          updRoot.run([targetPersonId, now, r.newId])
+        }
+        updRoot.free()
+
+        /* 7. 代数重算：从挂接点/已有父辈向下，只走新导入人员 */
+        const entryMap = new Map()
+        for (const r of addedRecords) {
+          const s = db.prepare('SELECT parent_id, relation_type FROM parent_child WHERE child_id = ?')
+          s.bind([r.newId])
+          while (s.step()) {
+            const rel = s.getAsObject()
+            const pid = String(rel.parent_id)
+            if (newIds.has(pid)) continue
+            if (!entryMap.has(r.newId) || rel.relation_type === 'father') entryMap.set(r.newId, pid)
+          }
+          s.free()
+        }
+        let minGen = Infinity
+        let maxGen = 0
+        const walk = (id, gen) => {
+          db.run('UPDATE persons SET generation = ?, updated_at = ? WHERE id = ?', [gen, now, id])
+          if (gen < minGen) minGen = gen
+          if (gen > maxGen) maxGen = gen
+          const s = db.prepare('SELECT child_id FROM parent_child WHERE parent_id = ?')
+          s.bind([id])
+          const kids = []
+          while (s.step()) kids.push(String(s.getAsObject().child_id))
+          s.free()
+          for (const kid of kids) if (newIds.has(kid)) walk(kid, gen + 1)
+        }
+        for (const [id, pid] of entryMap) {
+          const s = db.prepare('SELECT generation FROM persons WHERE id = ?')
+          s.bind([pid])
+          let pg = 1
+          if (s.step()) pg = Math.floor(+s.getAsObject().generation || 1)
+          s.free()
+          walk(id, pg + 1)
+        }
+
+        /* 7b. 外来配偶代数跟随直系配偶一起平移，不再被当作下一代 */
+        const genOf = (personId) => {
+          const s = db.prepare('SELECT generation FROM persons WHERE id = ?')
+          s.bind([personId])
+          let g = 1
+          if (s.step()) g = Math.floor(+s.getAsObject().generation || 1)
+          s.free()
+          return g
+        }
+        for (const m of inMarriages) {
+          const hOld = String(m.husband_id || '')
+          const wOld = String(m.wife_id || '')
+          const h = idMap.get(hOld)
+          const w = idMap.get(wOld)
+          if (!h || !w) continue
+          const hLineage = isLineage(hOld)
+          const wLineage = isLineage(wOld)
+          if (hLineage && !wLineage && newIds.has(w)) {
+            db.run('UPDATE persons SET generation = ?, updated_at = ? WHERE id = ?', [genOf(h), now, w])
+          } else if (wLineage && !hLineage && newIds.has(h)) {
+            db.run('UPDATE persons SET generation = ?, updated_at = ? WHERE id = ?', [genOf(w), now, h])
+          }
+        }
+
+        /* 8. 排行重算：目标与导入分支内的父节点 */
+        const parents = new Set([targetPersonId])
+        for (const r of addedRecords) {
+          const s = db.prepare('SELECT parent_id FROM parent_child WHERE child_id = ?')
+          s.bind([r.newId])
+          while (s.step()) {
+            const pid = String(s.getAsObject().parent_id)
+            if (newIds.has(pid)) parents.add(pid)
+          }
+          s.free()
+        }
+        for (const pid of parents) this.recalcRanksByParent(pid)
+
+        db.run('COMMIT')
+        incoming.close()
+        return {
+          added: addedRecords.length,
+          skipped,
+          rootsAttached: roots.length,
+          genRange: [Number.isFinite(minGen) ? minGen : 1, maxGen || 1],
+          warnings
+        }
+      } catch (e) {
+        try { db.run('ROLLBACK') } catch (_) { /* 事务未开启时忽略 */ }
+        throw e
+      }
+    } finally {
+      try { incoming.close() } catch (_) { /* 已关闭时忽略 */ }
+    }
   },
 
   // 打开本地文件
@@ -483,6 +1089,7 @@ export const GenealogyDB = {
       const requiredColumns = [
         { name: 'zibei', sql: 'ALTER TABLE persons ADD COLUMN zibei TEXT' },
         { name: 'hui', sql: 'ALTER TABLE persons ADD COLUMN hui TEXT' },
+        { name: 'life_status', sql: 'ALTER TABLE persons ADD COLUMN life_status TEXT' },
         { name: 'age_at_death', sql: 'ALTER TABLE persons ADD COLUMN age_at_death INTEGER' },
         { name: 'burial_place', sql: 'ALTER TABLE persons ADD COLUMN burial_place TEXT' },
         { name: 'tomb_address', sql: 'ALTER TABLE persons ADD COLUMN tomb_address TEXT' },
@@ -507,16 +1114,29 @@ export const GenealogyDB = {
         { name: 'jt_id', sql: 'ALTER TABLE persons ADD COLUMN jt_id TEXT' }
       ]
 
+      let lifeStatusAdded = false
       requiredColumns.forEach(col => {
         if (!existingColumns.has(col.name)) {
           try {
             db.run(col.sql)
             console.log(`已添加列: ${col.name}`)
+            if (col.name === 'life_status') lifeStatusAdded = true
           } catch (e) {
             // 列可能已存在，忽略错误
           }
         }
       })
+
+      /* 新加 life_status 时回填存量：有逝世日期 → 已故；无 → 留空（未填，由用户补录） */
+      if (lifeStatusAdded) {
+        try {
+          db.run(`UPDATE persons SET life_status = '已故'
+                  WHERE (life_status IS NULL OR life_status = '')
+                    AND death_date IS NOT NULL AND TRIM(death_date) != ''`)
+        } catch (e) {
+          console.error('回填 life_status 失败:', e)
+        }
+      }
 
       // marriages 表补列（存量库 ALTER 补 marriage_type）
       const mResult = db.exec("PRAGMA table_info(marriages)")
@@ -551,8 +1171,8 @@ export const GenealogyDB = {
     const now = new Date().toISOString()
 
     db.run(`
-      INSERT INTO persons (id, name, hui, gender, generation, birth_date, death_date, age_at_death, burial_place, tomb_address, tomb_lng, tomb_lat, zibei, zi, hao, 排行, father_id, mother_id, bf_id, jt_id, parent_relationship, family_relationship, occupation, official_title, education, achievements, evaluation, bio, photo_path, shang, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO persons (id, name, hui, gender, generation, birth_date, death_date, life_status, age_at_death, burial_place, tomb_address, tomb_lng, tomb_lat, zibei, zi, hao, 排行, father_id, mother_id, bf_id, jt_id, parent_relationship, family_relationship, occupation, official_title, education, achievements, evaluation, bio, photo_path, shang, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `, [
       id,
       person.name || null,
@@ -561,6 +1181,7 @@ export const GenealogyDB = {
       person.generation || 1,
       person.birth_date || null,
       person.death_date || null,
+      normalizeLifeStatus(person.life_status, person.death_date),
       person.age_at_death || null,
       person.burial_place || null,
       person.tomb_address || null,
@@ -600,7 +1221,7 @@ export const GenealogyDB = {
 
     db.run(`
       UPDATE persons
-      SET name = ?, hui = ?, gender = ?, generation = ?, birth_date = ?, death_date = ?, age_at_death = ?, burial_place = ?, tomb_address = ?, tomb_lng = ?, tomb_lat = ?, zibei = ?, zi = ?, hao = ?, 排行 = ?, father_id = ?, mother_id = ?, bf_id = ?, jt_id = ?, parent_relationship = ?, family_relationship = ?, occupation = ?, official_title = ?, education = ?, achievements = ?, evaluation = ?, bio = ?, photo_path = ?, shang = ?, updated_at = ?
+      SET name = ?, hui = ?, gender = ?, generation = ?, birth_date = ?, death_date = ?, life_status = ?, age_at_death = ?, burial_place = ?, tomb_address = ?, tomb_lng = ?, tomb_lat = ?, zibei = ?, zi = ?, hao = ?, 排行 = ?, father_id = ?, mother_id = ?, bf_id = ?, jt_id = ?, parent_relationship = ?, family_relationship = ?, occupation = ?, official_title = ?, education = ?, achievements = ?, evaluation = ?, bio = ?, photo_path = ?, shang = ?, updated_at = ?
       WHERE id = ?
     `, [
       person.name || null,
@@ -609,6 +1230,7 @@ export const GenealogyDB = {
       person.generation,
       person.birth_date || null,
       person.death_date || null,
+      normalizeLifeStatus(person.life_status, person.death_date),
       person.age_at_death || null,
       person.burial_place || null,
       person.tomb_address || null,
@@ -1017,16 +1639,29 @@ export const GenealogyDB = {
 
   // ========== 统计信息 ==========
   
+  /* 在世口径：优先 life_status 三态；空值兜底按逝世日期推断（兼容未回填的库） */
+  lifeExpr() {
+    return `COALESCE(NULLIF(TRIM(COALESCE(life_status, '')), ''),
+                     CASE WHEN death_date IS NOT NULL AND TRIM(death_date) != '' THEN '已故' ELSE '' END)`
+  },
+
   getStats() {
-    const totalPersons = db.exec('SELECT COUNT(*) as count FROM persons')[0]?.values[0][0] || 0
-    const maleCount = db.exec("SELECT COUNT(*) as count FROM persons WHERE gender = 'M'")[0]?.values[0][0] || 0
-    const femaleCount = db.exec("SELECT COUNT(*) as count FROM persons WHERE gender = 'F'")[0]?.values[0][0] || 0
-    const maxGeneration = db.exec('SELECT MAX(generation) as max_gen FROM persons')[0]?.values[0][0] || 0
-    const marriageCount = db.exec('SELECT COUNT(*) as count FROM marriages')[0]?.values[0][0] || 0
-    const livingCount = db.exec("SELECT COUNT(*) as count FROM persons WHERE death_date IS NULL OR death_date = ''")[0]?.values[0][0] || 0
-    const livingMaleCount = db.exec("SELECT COUNT(*) as count FROM persons WHERE gender = 'M' AND (death_date IS NULL OR death_date = '')")[0]?.values[0][0] || 0
-    const livingFemaleCount = db.exec("SELECT COUNT(*) as count FROM persons WHERE gender = 'F' AND (death_date IS NULL OR death_date = '')")[0]?.values[0][0] || 0
-    
+    const one = (sql) => {
+      const r = db.exec(sql)
+      return r.length && r[0].values.length ? +r[0].values[0][0] || 0 : 0
+    }
+    const le = this.lifeExpr()
+    const totalPersons = one('SELECT COUNT(*) FROM persons')
+    const maleCount = one("SELECT COUNT(*) FROM persons WHERE gender = 'M'")
+    const femaleCount = one("SELECT COUNT(*) FROM persons WHERE gender = 'F'")
+    const maxGeneration = one('SELECT MAX(generation) FROM persons')
+    const marriageCount = one('SELECT COUNT(*) FROM marriages')
+    const livingCount = one(`SELECT COUNT(*) FROM persons WHERE ${le} = '在世'`)
+    const deceasedCount = one(`SELECT COUNT(*) FROM persons WHERE ${le} = '已故'`)
+    const unknownCount = one(`SELECT COUNT(*) FROM persons WHERE ${le} = ''`)
+    const livingMaleCount = one(`SELECT COUNT(*) FROM persons WHERE gender = 'M' AND ${le} = '在世'`)
+    const livingFemaleCount = one(`SELECT COUNT(*) FROM persons WHERE gender = 'F' AND ${le} = '在世'`)
+
     return {
       totalPersons,
       maleCount,
@@ -1034,29 +1669,131 @@ export const GenealogyDB = {
       maxGeneration,
       marriageCount,
       livingCount,
+      deceasedCount,
+      unknownCount,
       livingMaleCount,
       livingFemaleCount
     }
   },
 
-  getRecentGenerations(limit = 10) {
-    const result = db.exec(`
-      SELECT generation, COUNT(*) as count 
-      FROM persons 
-      WHERE generation IS NOT NULL
-      GROUP BY generation 
-      ORDER BY generation DESC
-      LIMIT ${parseInt(limit)}
+  /* 逐代统计：mode=all 全部 / first 前N代 / recent 近N代 / range 自定义起止 */
+  getGenerationStats({ mode = 'all', count = 10, startGen = 1, endGen = null } = {}) {
+    if (!db) return []
+    const le = this.lifeExpr()
+    const maxGen = db.exec('SELECT MAX(generation) FROM persons')[0]?.values[0][0] || 0
+    let lo = 1
+    let hi = maxGen
+    if (mode === 'first') { lo = 1; hi = Math.max(1, +count || 10) }
+    else if (mode === 'recent') { lo = Math.max(1, maxGen - (Math.max(1, +count || 10) - 1)); hi = maxGen }
+    else if (mode === 'range') {
+      lo = Math.max(1, Math.floor(+startGen || 1))
+      hi = endGen == null || endGen === '' ? maxGen : Math.max(lo, Math.floor(+endGen))
+    }
+    const r = db.exec(`
+      SELECT generation,
+             COUNT(*) total,
+             SUM(CASE WHEN gender = 'M' THEN 1 ELSE 0 END) male,
+             SUM(CASE WHEN gender = 'F' THEN 1 ELSE 0 END) female,
+             SUM(CASE WHEN ${le} = '在世' THEN 1 ELSE 0 END) living
+      FROM persons
+      WHERE generation IS NOT NULL AND generation >= ${lo} AND generation <= ${hi}
+      GROUP BY generation ORDER BY generation
     `)
-    
     const data = []
-    if (result.length > 0) {
-      result[0].values.forEach(row => {
-        data.push({ generation: row[0], count: row[1] })
+    if (r.length) {
+      r[0].values.forEach(row => {
+        data.push({ generation: row[0], total: +row[1], male: +row[2], female: +row[3], living: +row[4] })
       })
     }
-    // 按 generation 升序返回，方便图表从左到右展示
-    return data.reverse()
+    return data
+  },
+
+  getRecentGenerations(limit = 10) {
+    return this.getGenerationStats({ mode: 'recent', count: limit })
+      .map(d => ({ generation: d.generation, count: d.total }))
+  },
+
+  /* 字辈分布（按人数降序） */
+  getZibeiDistribution() {
+    if (!db) return []
+    const r = db.exec(`
+      SELECT TRIM(zibei) name, COUNT(*) count
+      FROM persons WHERE zibei IS NOT NULL AND TRIM(zibei) != ''
+      GROUP BY TRIM(zibei) ORDER BY count DESC, name
+    `)
+    const out = []
+    if (r.length) r[0].values.forEach(row => out.push({ name: row[0], count: +row[1] }))
+    return out
+  },
+
+  /* 婚姻统计：婚姻数、涉及人数、婚次分布 */
+  getMarriageStats() {
+    if (!db) return { marriageCount: 0, personCount: 0, orderDistribution: [] }
+    const one = (sql) => {
+      const r = db.exec(sql)
+      return r.length && r[0].values.length ? +r[0].values[0][0] || 0 : 0
+    }
+    const marriageCount = one('SELECT COUNT(*) FROM marriages')
+    const personCount = one(`SELECT COUNT(*) FROM (
+      SELECT husband_id pid FROM marriages UNION SELECT wife_id pid FROM marriages)`)
+    const r = db.exec(`SELECT COALESCE(marriage_order, 1) ord, COUNT(*) c
+      FROM marriages GROUP BY COALESCE(marriage_order, 1) ORDER BY ord`)
+    const orderDistribution = []
+    if (r.length) r[0].values.forEach(row => orderDistribution.push({ order: +row[0], count: +row[1] }))
+    return { marriageCount, personCount, orderDistribution }
+  },
+
+  /* 照片覆盖率：photo_path 有值即算有照片 */
+  getPhotoCoverage() {
+    if (!db) return { withPhoto: 0, total: 0, percent: 0 }
+    const total = this.getStats().totalPersons
+    const r = db.exec("SELECT COUNT(*) FROM persons WHERE photo_path IS NOT NULL AND TRIM(photo_path) != ''")
+    const withPhoto = r.length && r[0].values.length ? +r[0].values[0][0] || 0 : 0
+    return { withPhoto, total, percent: total ? Math.round(withPhoto / total * 100) : 0 }
+  },
+
+  /* 字段填充率：每项 {key,label,filled,total,percent} */
+  getDataCompleteness() {
+    if (!db) return []
+    const total = this.getStats().totalPersons
+    const fields = [
+      ['birth_date', '出生日期'], ['death_date', '逝世日期'], ['age_at_death', '享年'],
+      ['tomb_address', '墓地地址'], ['zibei', '字辈'], ['zi', '字'], ['hao', '号'],
+      ['occupation', '职业'], ['official_title', '官职'], ['education', '学历'],
+      ['achievements', '成就'], ['bio', '事迹'], ['photo_path', '照片']
+    ]
+    return fields.map(([key, label]) => {
+      const r = db.exec(`SELECT COUNT(*) FROM persons WHERE "${key}" IS NOT NULL AND TRIM(CAST("${key}" AS TEXT)) != ''`)
+      const filled = r.length && r[0].values.length ? +r[0].values[0][0] || 0 : 0
+      return { key, label, filled, total, percent: total ? Math.round(filled / total * 100) : 0 }
+    }).sort((a, b) => a.percent - b.percent)
+  },
+
+  /* 某代人员明细（下钻用） */
+  getPersonsByGeneration(gen) {
+    if (!db) return []
+    const stmt = db.prepare(`SELECT id, name, hui, gender, generation, birth_date, death_date, life_status
+      FROM persons WHERE generation = ? ORDER BY name`)
+    stmt.bind([+gen])
+    const out = []
+    while (stmt.step()) out.push(stmt.getAsObject())
+    stmt.free()
+    return out
+  },
+
+  /* 某字段待补录人员清单 */
+  getMissingFieldPersons(field) {
+    if (!db) return []
+    const allowed = ['birth_date', 'death_date', 'age_at_death', 'tomb_address', 'zibei', 'zi', 'hao',
+      'occupation', 'official_title', 'education', 'achievements', 'bio', 'photo_path']
+    if (!allowed.includes(field)) return []
+    const stmt = db.prepare(`SELECT id, name, gender, generation FROM persons
+      WHERE "${field}" IS NULL OR TRIM(CAST("${field}" AS TEXT)) = ''
+      ORDER BY generation, name`)
+    const out = []
+    while (stmt.step()) out.push(stmt.getAsObject())
+    stmt.free()
+    return out
   },
 
   // ========== 树形数据获取 ==========

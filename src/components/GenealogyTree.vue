@@ -5,18 +5,24 @@
       <!-- 标题右侧扩展位（如数据源标签），由父组件注入 -->
       <slot name="header-extra"></slot>
       <div class="header-actions">
-        <el-button type="primary" size="small" @click="$emit('open-db')">
+        <el-button size="small" @click="$emit('open-db')">
           <el-icon><FolderOpened /></el-icon>
           打开数据库
         </el-button>
-        <el-button size="small" @click="$emit('save-db')" :disabled="readonly">
-          <el-icon><Download /></el-icon>
-          保存
-        </el-button>
-        <el-button size="small" @click="$emit('save-as-db')">
-          <el-icon><Download /></el-icon>
-          另存为
-        </el-button>
+        <el-dropdown trigger="hover" placement="bottom-end" @command="handleDataCommand">
+          <el-button size="small">
+            导入导出
+            <el-icon class="el-icon--right"><ArrowDown /></el-icon>
+          </el-button>
+          <template #dropdown>
+            <el-dropdown-menu>
+              <el-dropdown-item command="save-db" :disabled="readonly">保存</el-dropdown-item>
+              <el-dropdown-item command="save-as-db">另存为</el-dropdown-item>
+              <el-dropdown-item command="export-backup">导出备份</el-dropdown-item>
+              <el-dropdown-item command="import-merge" :disabled="readonly">导入合并</el-dropdown-item>
+            </el-dropdown-menu>
+          </template>
+        </el-dropdown>
         <!-- 只读模式下按钮语义 = 新建本地族谱（在线库不受影响），不受 hasFirstPerson 限制 -->
         <el-button type="success" size="small" @click="$emit('add-first-person')" :disabled="hasFirstPerson && !readonly">
           <el-icon><Plus /></el-icon>
@@ -33,13 +39,14 @@
     </div>
 
     <div class="tree-content" ref="treeContainer">
-      <TreeNode
+        <TreeNode
           v-for="root in treeData"
-          :key="root.id"
+          :key="`${root.id}-${treeVersion}`"
           :node="root"
           :level="0"
           :selected-person-id="selectedPersonId"
           :readonly="readonly"
+          :expand-ctx="expandCtx"
           @select="handleSelect"
           @add-spouse="handleAddSpouse"
           @add-child="handleAddChild"
@@ -54,8 +61,8 @@
 </template>
 
 <script setup>
-import { ref, watch } from 'vue'
-import { FolderOpened, Download, Plus, Calendar } from '@element-plus/icons-vue'
+import { ref, reactive, watch } from 'vue'
+import { FolderOpened, ArrowDown, Plus, Calendar } from '@element-plus/icons-vue'
 import TreeNode from './TreeNode.vue'
 import { GenealogyDB } from '../utils/db'
 
@@ -83,26 +90,40 @@ const emit = defineEmits([
   'open-db',
   'save-db',
   'save-as-db',
+  'export-backup',
+  'import-merge',
   'gan-zhi-conversion'
 ])
+
+const handleDataCommand = (command) => emit(command)
 
 const treeData = ref([])
 const treeContainer = ref(null)
 const selectedPersonId = ref(null)
 const isAllExpanded = ref(false)
+const treeVersion = ref(0)
+/* 全树共享展开状态：map 存显式设置，mode 为全局展开/收起模式；逐层 props 下发 */
+const expandCtx = reactive({ map: new Map(), mode: null })
 
-// 加载树数据
-const loadTreeData = () => {
+// 加载树数据；resetExpand=true 时清空展开状态，恢复默认展开前5层
+const loadTreeData = ({ resetExpand = false } = {}) => {
   treeData.value = GenealogyDB.getTreeData()
+  if (resetExpand) {
+    expandCtx.map.clear()
+    expandCtx.mode = null
+    treeVersion.value += 1
+    isAllExpanded.value = false
+  }
 }
 
-// 切换展开/收起所有节点
+// 切换展开/收起所有节点：清掉逐节点显式状态，用全局模式统一控制
 const toggleExpandAll = () => {
+  expandCtx.map.clear()
   if (isAllExpanded.value) {
-    document.dispatchEvent(new CustomEvent('tree-collapse-all'))
+    expandCtx.mode = false
     isAllExpanded.value = false
   } else {
-    document.dispatchEvent(new CustomEvent('tree-expand-all'))
+    expandCtx.mode = true
     isAllExpanded.value = true
   }
 }

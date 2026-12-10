@@ -1,6 +1,6 @@
 <template>
   <div class="tree-node" :class="{ 'is-expanded': isExpanded }">
-    <div class="node-content" :style="{ paddingLeft: level * 20 + 'px' }">
+    <div class="node-content">
       <div class="node-expand" @click="toggleExpand">
         <el-icon v-if="hasChildren">
           <ArrowRight v-if="!isExpanded" />
@@ -54,9 +54,10 @@
             <div class="horizontal-line"></div>
             <TreeNode
               :node="child"
-              :level="0"
+              :level="level + 1"
               :selected-person-id="selectedPersonId"
               :readonly="readonly"
+              :expand-ctx="expandCtx"
               @select="$emit('select', $event)"
               @add-spouse="$emit('add-spouse', $event)"
               @add-child="$emit('add-child', $event)"
@@ -70,8 +71,20 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { ref, computed } from 'vue'
 import { ArrowRight, ArrowDown, Plus, User } from '@element-plus/icons-vue'
+
+const collectDescendantIds = (node) => {
+  const ids = []
+  const walk = (n) => {
+    for (const child of n.children || []) {
+      ids.push(child.id)
+      walk(child)
+    }
+  }
+  walk(node)
+  return ids
+}
 
 const props = defineProps({
   node: {
@@ -89,6 +102,11 @@ const props = defineProps({
   readonly: {
     type: Boolean,
     default: false
+  },
+  // 全树共享的展开状态：map(id -> 显式展开)，由 GenealogyTree 统一下发
+  expandCtx: {
+    type: Object,
+    required: true
   }
 })
 
@@ -97,7 +115,19 @@ const emit = defineEmits(['select', 'add-spouse', 'add-child', 'reorder-children
 const draggedNode = ref(null)
 const draggedIndex = ref(-1)
 
-const isExpanded = ref(props.level < 3) // 默认展开前3层
+// 展开状态：显式设置优先 > 全局展开/收起模式 > 默认展开前5层（level 0~3）
+// 状态存在共享 reactive 对象中，随 props 逐层下发，所有递归节点读写同一份
+const isExpanded = computed({
+  get() {
+    const map = props.expandCtx.map
+    if (map.has(props.node.id)) return !!map.get(props.node.id)
+    if (props.expandCtx.mode !== null) return props.expandCtx.mode
+    return props.level < 4
+  },
+  set(value) {
+    props.expandCtx.map.set(props.node.id, !!value)
+  }
+})
 
 const isActive = computed(() => {
   return props.selectedPersonId === props.node.id
@@ -107,9 +137,13 @@ const hasChildren = computed(() => {
   return props.node.children && props.node.children.length > 0
 })
 
+// 三角按钮：展开时只露出直属下一代，所有后代显式收起；收起时仅关闭本节点
 const toggleExpand = () => {
-  if (hasChildren.value) {
-    isExpanded.value = !isExpanded.value
+  if (!hasChildren.value) return
+  const next = !isExpanded.value
+  isExpanded.value = next
+  for (const id of collectDescendantIds(props.node)) {
+    props.expandCtx.map.set(id, false)
   }
 }
 
@@ -165,33 +199,16 @@ const handleDrop = (event, targetChild, targetIndex) => {
   draggedIndex.value = -1
 }
 
-// 监听全局展开/收起事件
-const handleExpandAll = () => {
-  isExpanded.value = true
-}
-
-const handleCollapseAll = () => {
-  isExpanded.value = false
-}
-
-onMounted(() => {
-  document.addEventListener('tree-expand-all', handleExpandAll)
-  document.addEventListener('tree-collapse-all', handleCollapseAll)
-})
-
-onUnmounted(() => {
-  document.removeEventListener('tree-expand-all', handleExpandAll)
-  document.removeEventListener('tree-collapse-all', handleCollapseAll)
-})
 </script>
 
 <style scoped>
 .tree-node {
-  margin: 2px 0;
+  margin: 0;
 }
 
 .node-content {
   display: flex;
+  min-height: 28px;
   align-items: center;
   padding: 4px;
   border-radius: 4px;
@@ -306,21 +323,19 @@ onUnmounted(() => {
   padding-left: 0;
 }
 
-/* 子节点布局容器 */
-.children-container {
-  position: relative;
-}
-
-/* 垂直虚线 - 只连接到下一层级的最后一个节点 */
-.children-container::before {
+/* 父节点中心 → 首个子节点顶部的接线（节点行高 28px，中心 14px） */
+.node-children::before {
   content: '';
   position: absolute;
   left: -10px;
-  top: 0;
-  width: 0;
+  top: -14px;
+  height: 14px;
   border-left: 1px dashed var(--color-neutral-300);
-  height: 100%;
-  max-height: 100%;
+}
+
+/* 子节点布局容器 */
+.children-container {
+  position: relative;
 }
 
 /* 子节点列表 */
@@ -335,28 +350,30 @@ onUnmounted(() => {
   margin-left: 10px;
 }
 
-/* 水平虚线 - 延伸到成员名称标签 */
+/* 横线：从竖线接到子节点展开箭头中心，与节点行中心严格对齐 */
 .child-wrapper::before {
   content: '';
   position: absolute;
-  left: -10px;
-  top: 15px;
-  width: 10px;
+  left: -20px;
+  top: 14px;
+  width: 34px;
   height: 0;
   border-top: 1px dashed var(--color-neutral-300);
 }
 
-/* 最后一个子节点的垂直虚线截断 */
-.child-wrapper:last-child::after {
+/* 竖线：每个子项自带一段，末项只画到自身中心，自然收口（不用白色遮挡） */
+.child-wrapper::after {
   content: '';
   position: absolute;
-  left: -10px;
-  top: 15px;
-  width: 0;
-  border-left: 1px solid white;
-  height: calc(100% - 15px);
-  background: white;
-  z-index: 1;
+  left: -20px;
+  top: 0;
+  bottom: 0;
+  border-left: 1px dashed var(--color-neutral-300);
+}
+
+.child-wrapper:last-child::after {
+  bottom: auto;
+  height: 14px;
 }
 
 /* 确保配偶部分没有连接线 */

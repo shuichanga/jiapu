@@ -2,7 +2,10 @@
   <el-container class="app-container">
     <el-header class="app-header">
       <div class="header-content">
-        <h1 class="logo">{{ siteConfig.copy.siteName }}</h1>
+        <h1 class="logo">
+          <img class="logo-favicon" :src="siteFavicon" alt="" />
+          <span>{{ siteConfig.copy.siteName }}</span>
+        </h1>
         <el-menu
           mode="horizontal"
           :router="true"
@@ -112,7 +115,7 @@ import { ElMessage } from 'element-plus'
 import { FolderOpened } from '@element-plus/icons-vue'
 import { useStore } from './utils/store'
 import { GenealogyDB } from './utils/db'
-import { siteConfig, loadSiteConfig, applySeo, isPrivate, env } from './utils/siteConfig'
+import { siteConfig, loadSiteConfig, applySeo, isPrivate, env, siteFavicon } from './utils/siteConfig'
 import { authState, logout, refreshMe } from './utils/auth'
 import LoginDialog from './components/LoginDialog.vue'
 
@@ -268,7 +271,17 @@ const handleSelectPhotosDir = async () => {
   font-weight: 600;
   white-space: nowrap;
   flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
   font-family: "Noto Serif SC", "Source Han Serif SC", "SimSun", serif;
+}
+
+.logo-favicon {
+  width: 1.25em;
+  height: 1.25em;
+  object-fit: contain;
+  flex-shrink: 0;
 }
 
 .header-menu {

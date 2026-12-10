@@ -16,6 +16,8 @@
             @open-db="handleOpenDb"
             @save-db="handleSaveDb"
             @save-as-db="handleSaveAsDb"
+            @export-backup="openBackupDialog"
+            @import-merge="openImportDialog"
             @gan-zhi-conversion="handleGanZhiConversion"
           >
             <template #header-extra>
@@ -43,7 +45,7 @@
               type="button"
               class="bio-bubble-fab"
               title="查看当前人员行传"
-              @click="bioBubbleExpanded = true"
+              @click="openBioBubbleManually"
             >行传</button>
           </Transition>
           <Transition name="bubble">
@@ -53,7 +55,7 @@
             >
               <header class="bio-bubble-head">
                 <span class="bio-bubble-title">行传 · 实时拼接</span>
-                <button type="button" class="bio-bubble-close" aria-label="收起" @click="bioBubbleExpanded = false">×</button>
+                <button type="button" class="bio-bubble-close" aria-label="收起" @click="closeBioBubbleManually">×</button>
               </header>
               <div class="bio-bubble-body">
                 <p v-if="bioPreviewText" class="bio-bubble-text">{{ bioPreviewText }}</p>
@@ -114,6 +116,102 @@
       </template>
     </el-dialog>
 
+    <!-- 导出备份对话框：以某人为始祖导出整条分支 .db -->
+    <el-dialog
+      v-model="backupDialogVisible"
+      title="导出备份"
+      width="460px"
+      destroy-on-close
+    >
+      <el-form label-width="90px">
+        <el-form-item label="始祖">
+          <el-select
+            v-model="backupRootId"
+            filterable
+            placeholder="搜索并选择作为分支始祖的人"
+            style="width: 100%"
+            @change="onBackupRootChange"
+          >
+            <el-option
+              v-for="p in backupRootOptions"
+              :key="p.value"
+              :value="p.value"
+              :label="p.label"
+            />
+          </el-select>
+        </el-form-item>
+        <p class="publish-meta" v-if="backupRootInfo">
+          将导出「{{ backupRootName }}」及其全部直系后代、配偶共 {{ backupRootInfo.personCount }} 人
+          （直系 {{ backupRootInfo.lineageCount }} 人 · 配偶 {{ backupRootInfo.spouseCount }} 人，第
+          {{ backupRootInfo.genMin }} ~ {{ backupRootInfo.genMax }} 代），含关系与照片；导入后整条分支挂到指定人名下，代数连续。
+        </p>
+      </el-form>
+      <template #footer>
+        <el-button @click="backupDialogVisible = false">取消</el-button>
+        <el-button type="primary" :loading="backingUp" :disabled="!backupRootId || !backupRootInfo" @click="handleExportBackup">导出</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 导入合并对话框：读入子集 .db，指定挂载目标，去重后合并 -->
+    <el-dialog
+      v-model="importDialogVisible"
+      title="导入合并"
+      width="640px"
+      destroy-on-close
+    >
+      <p v-if="importInfo" class="import-summary">
+        文件 {{ importInfo.fileName }} · 共 {{ importInfo.personCount }} 人 · 第 {{ importInfo.genMin }} ~ {{ importInfo.genMax }} 代 · 顶层 {{ importInfo.roots.length }} 人 · 内嵌照片 {{ importInfo.photoCount }} 张
+      </p>
+      <el-form label-width="100px">
+        <el-form-item label="插入名下">
+          <el-select
+            v-model="importTargetId"
+            filterable
+            placeholder="搜索并选择当前族谱中的人员"
+            style="width: 100%"
+          >
+            <el-option
+              v-for="p in importTargetOptions"
+              :key="p.value"
+              :value="p.value"
+              :label="p.label"
+            />
+          </el-select>
+        </el-form-item>
+      </el-form>
+      <div v-if="importInfo && importInfo.duplicates.length" class="import-dups">
+        <p class="import-section-title">疑似重复（默认跳过，可改为强制导入）</p>
+        <el-table :data="importInfo.duplicates" size="small" max-height="220">
+          <el-table-column prop="name" label="导入人员" min-width="100" />
+          <el-table-column label="性别" width="60">
+            <template #default="{ row }">{{ row.gender === 'M' ? '男' : '女' }}</template>
+          </el-table-column>
+          <el-table-column prop="generation" label="代数" width="70" />
+          <el-table-column prop="existingName" label="库内同名" min-width="100" />
+          <el-table-column label="处理" width="130">
+            <template #default="{ row }">
+              <el-select v-model="importPolicy[row.id]" style="width: 100%">
+                <el-option value="skip" label="跳过（复用）" />
+                <el-option value="import" label="强制导入" />
+              </el-select>
+            </template>
+          </el-table-column>
+        </el-table>
+      </div>
+      <el-checkbox v-model="backupBeforeMerge" class="import-backup-check">
+        合并前自动下载当前族谱完整备份
+      </el-checkbox>
+      <p class="publish-meta">
+        导入集的直系始祖将挂到所选人名下，配偶随 marriage 关系保留且代数与配偶一致；代数仅重算新导入分支，已有人员不变。
+      </p>
+      <template #footer>
+        <el-button @click="importDialogVisible = false">取消</el-button>
+        <el-button type="primary" :loading="importing" :disabled="!importTargetId" @click="handleImportConfirm">
+          开始合并
+        </el-button>
+      </template>
+    </el-dialog>
+
     <!-- 添加人员对话框 -->
     <el-dialog
       v-model="addPersonDialogVisible"
@@ -161,7 +259,14 @@
         <el-form-item label="逝世日期">
           <el-input v-model="addPersonForm.death_date" placeholder="YYYY-MM-DD" />
         </el-form-item>
-        
+
+        <el-form-item label="在世状态">
+          <el-select v-model="addPersonForm.life_status" placeholder="未填" clearable>
+            <el-option label="在世" value="在世" />
+            <el-option label="已故" value="已故" />
+          </el-select>
+        </el-form-item>
+
         <el-form-item label="享年">
           <el-input-number v-model="addPersonForm.age_at_death" :min="0" :max="150" placeholder="请输入享年" />
         </el-form-item>
@@ -197,7 +302,7 @@
 </template>
 
 <script setup>
-import { ref, reactive, inject, computed, onMounted } from 'vue'
+import { ref, reactive, inject, computed, onMounted, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { FolderOpened, Download, Plus, Calendar } from '@element-plus/icons-vue'
 import GenealogyTree from '../components/GenealogyTree.vue'
@@ -209,14 +314,34 @@ import { authState, hasSyncPerm, refreshMe } from '../utils/auth'
 // 从全局状态获取数据库状态
 const { state, actions } = inject('store')
 const treeRef = ref(null)
+const treeDataVersion = ref(0)
 
-// 族谱树下方浮动行传气泡：文本来自 PersonEditor 实时拼接，选中人员时展开
+// 统一刷新树并触发依赖树内容的计算属性（如「添加始祖」禁用态）
+const refreshTree = (options) => {
+  treeDataVersion.value += 1
+  if (treeRef.value) treeRef.value.loadTreeData(options)
+}
+
+// 族谱树下方浮动行传气泡：文本来自 PersonEditor 实时拼接。
+// 手动关闭后不再随选人自动展开；手动点开后恢复自动展开。
 const bioPreviewText = ref('')
 const bioBubbleExpanded = ref(false)
+const bioBubbleManuallyClosed = ref(false)
 
-// 检查是否存在始祖（第1代人员）
+const openBioBubbleManually = () => {
+  bioBubbleExpanded.value = true
+  bioBubbleManuallyClosed.value = false
+}
+
+const closeBioBubbleManually = () => {
+  bioBubbleExpanded.value = false
+  bioBubbleManuallyClosed.value = true
+}
+
+// 检查是否存在始祖（第1代人员）；依赖 treeDataVersion，增删人员后重新计算
 const hasFirstPerson = computed(() => {
-  if (!state.dbLoaded) return false
+  treeDataVersion.value
+  if (!state.dbLoaded && state.dbSource !== 'local') return false
   try {
     const roots = GenealogyDB.getRootPersons()
     return roots.length > 0
@@ -238,6 +363,7 @@ const addPersonForm = reactive({
   排行: '',
   birth_date: '',
   death_date: '',
+  life_status: '',
   age_at_death: null,
   occupation: '',
   bio: '',
@@ -290,6 +416,12 @@ const openAddPersonDialog = (type, relationPerson = null) => {
   addPersonDialogVisible.value = true
 }
 
+// 在世状态联动：填逝世日期自动标已故，清空则由用户重新选
+watch(() => addPersonForm.death_date, (val) => {
+  if (val != null && String(val).trim() !== '') addPersonForm.life_status = '已故'
+  else if (addPersonForm.life_status === '已故') addPersonForm.life_status = ''
+})
+
 // 确认添加人员
 const handleAddPersonConfirm = async () => {
   if (!addPersonFormRef.value) return
@@ -308,6 +440,7 @@ const handleAddPersonConfirm = async () => {
         排行: addPersonForm.排行 || null,
         birth_date: addPersonForm.birth_date || null,
         death_date: addPersonForm.death_date || null,
+        life_status: addPersonForm.life_status || '',
         age_at_death: addPersonForm.age_at_death || null,
         occupation: addPersonForm.occupation || null,
         bio: addPersonForm.bio || null,
@@ -351,7 +484,7 @@ const handleAddPersonConfirm = async () => {
       addPersonDialogVisible.value = false
       
       if (treeRef.value) {
-        treeRef.value.loadTreeData()
+        refreshTree()
       }
       
       // 选中新添加的人员
@@ -374,7 +507,7 @@ const handleOpenDb = async () => {
     ElMessage.success('数据库加载成功')
 
     if (treeRef.value) {
-      treeRef.value.loadTreeData()
+      refreshTree({ resetExpand: true })
     }
   }
 }
@@ -463,13 +596,169 @@ const handleSaveAsDb = async () => {
   }
 }
 
+/* ============ 导出备份 / 导入合并 ============ */
+const backupDialogVisible = ref(false)
+const backupRootId = ref(null)
+const backupInfoVersion = ref(0)
+const backingUp = ref(false)
+
+const backupRootOptions = computed(() => {
+  const rows = GenealogyDB.getAllPersons ? GenealogyDB.getAllPersons() : []
+  return rows.map(p => ({
+    value: p.id,
+    label: `${p.name || '未命名'}（${p.gender === 'M' ? '男' : '女'} · 第${p.generation || 1}代）`
+  }))
+})
+
+const backupRootInfo = computed(() => {
+  backupInfoVersion.value
+  if (!backupRootId.value || !GenealogyDB.getBranchInfo) return null
+  try {
+    return GenealogyDB.getBranchInfo(backupRootId.value)
+  } catch (e) {
+    return null
+  }
+})
+
+const backupRootName = computed(() => {
+  const p = backupRootOptions.value.find(x => x.value === backupRootId.value)
+  return p ? p.label.replace(/（.*$/, '') : '该始祖'
+})
+
+const onBackupRootChange = () => {
+  backupInfoVersion.value += 1
+}
+
+const openBackupDialog = () => {
+  const rows = GenealogyDB.getAllPersons ? GenealogyDB.getAllPersons() : []
+  if (!rows.length) {
+    ElMessage.warning('当前族谱暂无数据可导出')
+    return
+  }
+  const roots = GenealogyDB.getRootPersons ? GenealogyDB.getRootPersons() : []
+  backupRootId.value = state.selectedPerson?.id && rows.some(p => p.id === state.selectedPerson.id)
+    ? state.selectedPerson.id
+    : (roots[0]?.id || rows[0].id)
+  backupInfoVersion.value += 1
+  backupDialogVisible.value = true
+}
+
+function localDateStamp() {
+  const d = new Date()
+  return `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`
+}
+
+function downloadDbBytes(data, filename) {
+  const blob = new Blob([data], { type: 'application/x-sqlite3' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = filename
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
+const handleExportBackup = async () => {
+  if (!backupRootId.value) return
+  backingUp.value = true
+  try {
+    const { data, personCount, genStart, genEnd, rootName } = await GenealogyDB.exportBranchDb({
+      rootId: backupRootId.value
+    })
+    downloadDbBytes(data, `族谱备份_${rootName}_第${genStart}-${genEnd}代_${localDateStamp()}.db`)
+    ElMessage.success(`已导出「${rootName}」分支共 ${personCount} 人（第 ${genStart} ~ ${genEnd} 代）`)
+    backupDialogVisible.value = false
+  } catch (e) {
+    ElMessage.error('导出失败：' + (e?.message || '未知错误'))
+  } finally {
+    backingUp.value = false
+  }
+}
+
+const importDialogVisible = ref(false)
+const importInfo = ref(null)
+const importBuffer = ref(null)
+const importTargetId = ref(null)
+const importPolicy = reactive({})
+const backupBeforeMerge = ref(true)
+const importing = ref(false)
+
+const importTargetOptions = computed(() => {
+  const rows = GenealogyDB.getAllPersons ? GenealogyDB.getAllPersons() : []
+  return rows.map(p => ({
+    value: p.id,
+    label: `${p.name || '未命名'}（${p.gender === 'M' ? '男' : '女'} · 第${p.generation || 1}代）`
+  }))
+})
+
+const openImportDialog = async () => {
+  if (state.readOnly) {
+    ElMessage.warning('当前展示的是在线库（只读）。请打开本地族谱后再导入合并。')
+    return
+  }
+  if (!window.showOpenFilePicker) {
+    ElMessage.warning('请使用 Chrome 或 Edge 浏览器（版本 86+）导入 .db 文件')
+    return
+  }
+  try {
+    const [handle] = await window.showOpenFilePicker({
+      types: [{ description: 'SQLite Database', accept: { 'application/x-sqlite3': ['.db', '.sqlite'] } }],
+      multiple: false
+    })
+    const file = await handle.getFile()
+    const buffer = await file.arrayBuffer()
+    const info = await GenealogyDB.inspectImportDb(buffer)
+    importBuffer.value = buffer
+    importInfo.value = { ...info, fileName: file.name }
+    Object.keys(importPolicy).forEach(k => delete importPolicy[k])
+    info.duplicates.forEach(d => { importPolicy[d.id] = 'skip' })
+    importTargetId.value = null
+    importDialogVisible.value = true
+  } catch (e) {
+    if (e?.name !== 'AbortError') {
+      ElMessage.error('读取导入文件失败：' + (e?.message || '未知错误'))
+    }
+  }
+}
+
+const handleImportConfirm = async () => {
+  if (!importTargetId.value || !importBuffer.value) return
+  importing.value = true
+  try {
+    if (backupBeforeMerge.value) {
+      const raw = GenealogyDB.getDb()
+      if (!raw) throw new Error('当前族谱未加载')
+      downloadDbBytes(raw.export(), `族谱完整备份_${localDateStamp()}.db`)
+    }
+    const result = await GenealogyDB.importAndMergeDb({
+      buffer: importBuffer.value,
+      targetPersonId: importTargetId.value,
+      duplicatePolicy: { ...importPolicy }
+    })
+    await GenealogyDB.saveFile()
+    importDialogVisible.value = false
+    if (treeRef.value) refreshTree()
+    const target = GenealogyDB.getPerson(importTargetId.value)
+    if (target) actions.setSelectedPerson(target)
+    ElMessage.success(
+      `合并完成：新增 ${result.added} 人，跳过 ${result.skipped} 人，代数 ${result.genRange[0]} ~ ${result.genRange[1]}`
+    )
+  } catch (e) {
+    ElMessage.error('合并失败：' + (e?.message || '未知错误'))
+  } finally {
+    importing.value = false
+  }
+}
+
 // 选择人员
 const handleSelectPerson = (person) => {
   // 树节点是加载时缓存的对象，改挂父母等操作后可能过期：以库内最新数据为准
   const fresh = person && person.id ? GenealogyDB.getPerson(person.id) : null
   actions.setSelectedPerson(fresh || person)
-  // 点开人员详情 → 展开族谱树下方的行传气泡（用户可手动收起）
-  if (fresh || person) bioBubbleExpanded.value = true
+  // 点开人员详情 → 自动展开行传气泡；但用户手动关闭后保持关闭，直到手动重新打开
+  if ((fresh || person) && !bioBubbleManuallyClosed.value) bioBubbleExpanded.value = true
 }
 
 // 添加始祖：在在线库只读模式下 = 新建本地数据库（在线库不受影响），随后可正常录入
@@ -485,9 +774,10 @@ const handleAddFirstPerson = async () => {
       return
     }
     await GenealogyDB.init()
+    actions.setDbLoaded(true)
     actions.setDbSource(GenealogyDB.getDbSource())
     if (treeRef.value) {
-      treeRef.value.loadTreeData()
+      refreshTree({ resetExpand: true })
     }
   }
   openAddPersonDialog('first')
@@ -514,7 +804,7 @@ const handleAddChild = (person) => {
 // 人员保存后
 const handlePersonSaved = () => {
   if (treeRef.value) {
-    treeRef.value.loadTreeData()
+    refreshTree()
   }
   
   // 重新加载当前选中人员的数据（以获取最新的 photo_path 等字段）
@@ -530,7 +820,7 @@ const handlePersonSaved = () => {
 const handlePersonDeleted = () => {
   actions.setSelectedPerson(null)
   if (treeRef.value) {
-    treeRef.value.loadTreeData()
+    refreshTree()
   }
 }
 
@@ -562,7 +852,7 @@ const handleReorderChildren = async (data) => {
 
     if (treeRef.value) {
       setTimeout(() => {
-        treeRef.value.loadTreeData()
+        refreshTree()
         ElMessage.success('排序成功')
       }, 100)
     }
@@ -680,6 +970,29 @@ const ganZhiToSolar = (ganZhiStr) => {
   font-size: 13px;
   color: #6b7280;
   line-height: 1.5;
+}
+
+.import-summary {
+  margin: 0 0 var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  background: var(--color-neutral-50);
+  border-radius: 6px;
+  font-size: var(--text-sm);
+  line-height: 1.6;
+}
+
+.import-dups {
+  margin-top: var(--space-2);
+}
+
+.import-section-title {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-sm);
+  font-weight: 500;
+}
+
+.import-backup-check {
+  margin-top: var(--space-3);
 }
 
 .page-toolbar {

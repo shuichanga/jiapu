@@ -3,7 +3,7 @@ import { reactive, ref, computed, inject } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { User, Lock } from '@element-plus/icons-vue'
-import { env, siteConfig } from '../utils/siteConfig'
+import { env, siteConfig, siteFavicon } from '../utils/siteConfig'
 import { login, register } from '../utils/auth'
 
 /* 全局登录/注册灯箱：经典双面板滑动结构（双表单 absolute + 200% 提示层反向滑动）。
@@ -156,7 +156,7 @@ const submitRegister = () => doAuth(regForm, regFormRef.value, true)
             <div class="overlay-deco deco-diamond" aria-hidden="true"></div>
             <div class="overlay-deco deco-ring" aria-hidden="true"></div>
             <header class="overlay-brandrow">
-              <img class="overlay-favicon" src="/favicon.ico" alt="" />
+              <img class="overlay-favicon" :src="siteFavicon" alt="" />
               <span class="overlay-sitename">{{ siteConfig.copy?.siteName || '天下族谱' }}</span>
             </header>
             <div class="overlay-body">
@@ -170,7 +170,7 @@ const submitRegister = () => doAuth(regForm, regFormRef.value, true)
             <div class="overlay-deco deco-diamond" aria-hidden="true"></div>
             <div class="overlay-deco deco-ring" aria-hidden="true"></div>
             <header class="overlay-brandrow">
-              <img class="overlay-favicon" src="/favicon.ico" alt="" />
+              <img class="overlay-favicon" :src="siteFavicon" alt="" />
               <span class="overlay-sitename">{{ siteConfig.copy?.siteName || '天下族谱' }}</span>
             </header>
             <div class="overlay-body">
