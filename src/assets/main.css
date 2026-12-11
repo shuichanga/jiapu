@@ -35,8 +35,10 @@
    * Element Plus 的弹层与组件底色一并接入，保证原生弹窗与自定义卡片观感一致。 */
   --color-surface-glass: rgba(255, 255, 255, 0.75);
   --color-surface-solid: #ffffff;
-  --el-bg-color: var(--color-surface-glass);
-  --el-bg-color-overlay: var(--color-surface-glass);
+  /* Element Plus 组件自身（下拉、弹层、输入框）保持不透明，避免半透明叠字影响阅读；
+   * 半透明观感只用于自定义卡片/面板（引用 --color-surface-glass 处）。 */
+  --el-bg-color: var(--color-surface-solid);
+  --el-bg-color-overlay: var(--color-surface-solid);
 
   --color-success: #10b981;
   --color-warning: #f59e0b;

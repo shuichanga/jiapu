@@ -219,28 +219,24 @@
       width="500px"
       destroy-on-close
     >
-      <el-form :model="addPersonForm" label-width="100px" :rules="addPersonRules" ref="addPersonFormRef">
-        <el-form-item label="姓名" prop="name">
-          <el-input v-model="addPersonForm.name" placeholder="请输入姓名" />
+        <el-form :model="addPersonForm" label-width="100px" :rules="addPersonRules" ref="addPersonFormRef">
+        <el-form-item label="谱名" prop="name">
+          <el-input v-model="addPersonForm.name" placeholder="谱面显示名，如：文渊公" />
         </el-form-item>
-        
+
+        <el-form-item label="名讳">
+          <el-input v-model="addPersonForm.hui" placeholder="行传用本名（可不填，后补）" />
+        </el-form-item>
+
         <el-form-item label="性别" prop="gender">
           <el-radio-group v-model="addPersonForm.gender">
             <el-radio label="M">男</el-radio>
             <el-radio label="F">女</el-radio>
           </el-radio-group>
         </el-form-item>
-        
-        <el-form-item label="字">
-          <el-input v-model="addPersonForm.zi" placeholder="请输入字" />
-        </el-form-item>
-        
-        <el-form-item label="号">
-          <el-input v-model="addPersonForm.hao" placeholder="请输入号" />
-        </el-form-item>
-        
+
         <el-form-item v-if="addPersonType === 'spouse'" label="婚配类型">
-          <el-select v-model="addPersonForm.marriage_type" style="width: 100%">
+          <el-select v-model="addPersonForm.marriage_type" style="width: 100%" clearable>
             <el-option label="元配" value="元配" />
             <el-option label="继配" value="继配" />
             <el-option label="招赘" value="招赘" />
@@ -248,47 +244,7 @@
           </el-select>
         </el-form-item>
 
-        <el-form-item label="排行">
-          <el-input v-model="addPersonForm.排行" placeholder="如：长子、次子、长女等" />
-        </el-form-item>
-        
-        <el-form-item label="出生日期">
-          <el-input v-model="addPersonForm.birth_date" placeholder="YYYY-MM-DD" />
-        </el-form-item>
-        
-        <el-form-item label="逝世日期">
-          <el-input v-model="addPersonForm.death_date" placeholder="YYYY-MM-DD" />
-        </el-form-item>
-
-        <el-form-item label="在世状态">
-          <el-select v-model="addPersonForm.life_status" placeholder="未填" clearable>
-            <el-option label="在世" value="在世" />
-            <el-option label="已故" value="已故" />
-          </el-select>
-        </el-form-item>
-
-        <el-form-item label="享年">
-          <el-input-number v-model="addPersonForm.age_at_death" :min="0" :max="150" placeholder="请输入享年" />
-        </el-form-item>
-
-        <el-form-item label="早殇">
-          <el-checkbox v-model="addPersonForm.shang" :true-value="1" :false-value="0">
-            早殇（齿录仅括注「殇」）
-          </el-checkbox>
-        </el-form-item>
-        
-        <el-form-item label="职业">
-          <el-input v-model="addPersonForm.occupation" placeholder="请输入职业" />
-        </el-form-item>
-        
-        <el-form-item label="生平事迹">
-          <el-input
-            v-model="addPersonForm.bio"
-            type="textarea"
-            :rows="3"
-            placeholder="请输入个人简介、生平事迹等"
-          />
-        </el-form-item>
+        <p class="add-person-tip">其余信息（字、号、排行、生卒葬、履历等）可在创建后的人员详情中补全。</p>
       </el-form>
       
       <template #footer>
@@ -357,6 +313,7 @@ const addPersonLoading = ref(false)
 const addPersonFormRef = ref(null)
 const addPersonForm = reactive({
   name: '',
+  hui: '',
   gender: 'M',
   zi: '',
   hao: '',
@@ -372,7 +329,7 @@ const addPersonForm = reactive({
   generation: 1
 })
 const addPersonRules = {
-  name: [{ required: true, message: '请输入姓名', trigger: 'blur' }],
+  name: [{ required: true, message: '请输入谱名', trigger: 'blur' }],
   gender: [{ required: true, message: '请选择性别', trigger: 'change' }]
 }
 
@@ -388,6 +345,7 @@ const openAddPersonDialog = (type, relationPerson = null) => {
   // 重置表单
   Object.assign(addPersonForm, {
     name: '',
+    hui: '',
     gender: type === 'spouse' ? (relationPerson?.gender === 'M' ? 'F' : 'M') : 'M',
     zi: '',
     hao: '',
@@ -433,6 +391,7 @@ const handleAddPersonConfirm = async () => {
     try {
       const newPerson = {
         name: addPersonForm.name,
+        hui: addPersonForm.hui || null,
         gender: addPersonForm.gender,
         generation: addPersonForm.generation,
         zi: addPersonForm.zi || null,
@@ -1197,5 +1156,12 @@ const ganZhiToSolar = (ganZhiStr) => {
   display: flex;
   justify-content: flex-end;
   gap: var(--space-2);
+}
+
+.add-person-tip {
+  margin: var(--space-1) 0 0;
+  font-size: var(--text-xs);
+  line-height: 1.6;
+  color: var(--color-neutral-500);
 }
 </style>

@@ -15,7 +15,7 @@
  * ================================================================ */
 
 import { ordCN, parseRank } from './rank'
-import { buildBioText, buildBioNarrative } from './bioText'
+import { buildBioText, buildBioNarrative, normalizeRelationshipType } from './bioText'
 
 /* 配偶判定（同引擎 data.js isSpouse） */
 function isSpouseLabel(label) {
@@ -196,8 +196,14 @@ export function buildEngineData({ persons = [], marriages = [], parentChild = []
       const t = byId.get(p.jt_id)
       parts.push(`兼祧${t ? t.name : ""}祀`)
     }
-    if (p.parent_relationship) parts.push(p.parent_relationship)
-    if (p.family_relationship) parts.push(p.family_relationship)
+    /* 第 4 条：关系类型合并后，称谓（parent_relationship）由关系类型+性别推导，
+     * 与「出继××为嗣」语义重复，不再单独输出；仅当没有 bf_id 结构化注记时，
+     * 才用归一化后的关系类型兜底（兼容只填了旧「出继/入继」而未填本生父的存量谱）。
+     * 兼祧已在上方 jt_id 分支输出，此处跳过避免重复。 */
+    if (!p.bf_id && !p.jt_id) {
+      const rel = normalizeRelationshipType(p)
+      if (rel && rel !== '兼祧') parts.push(rel)
+    }
     /* 谱例：早殇者不撰齿录传文，名下仅括注「殇」 */
     if (p.shang) parts.push("殇")
     return parts.join("，")
@@ -215,6 +221,25 @@ export function buildEngineData({ persons = [], marriages = [], parentChild = []
       .filter(Boolean)
       .map(w => ({ title: labelOf(w), name: String(w.name || "") }))
     return buildBioNarrative(p, dad, wives)
+  }
+
+  /* 第 5 条：本生父行传补出继注记。
+   * 出继者画在嗣父房（fu=嗣父），其本人的 note 已有「出继××为嗣」；
+   * 但本生父房看不到这个人。传统谱法本生父行传须交代「某子出继某公为嗣」，
+   * 故在此按 bf_id 反查，把出继子以纯文本补进本生父的行传叙事段（不新增人员、不影响树）。 */
+  const adoptedOut = new Map()  // 本生父 id → ["子某某出继某某为嗣"]
+  persons.forEach(p => {
+    if (!p.bf_id || !p.name) return
+    const foster = fuIdOf(p) ? byId.get(fuIdOf(p)) : null
+    const rank = parseRank(p.排行)
+    const who = rank != null ? `${ordCN(rank - 1)}子${p.name}` : `子${p.name}`
+    const text = `${who}出继${foster ? foster.name : ""}为嗣`
+    if (!adoptedOut.has(p.bf_id)) adoptedOut.set(p.bf_id, [])
+    adoptedOut.get(p.bf_id).push(text)
+  })
+  const adoptionOutNote = fatherId => {
+    const list = adoptedOut.get(fatherId)
+    return list && list.length ? `${list.join("，")}。` : ""
   }
 
   /* 全量人物（引擎字段） */
@@ -281,7 +306,7 @@ export function buildEngineData({ persons = [], marriages = [], parentChild = []
       jt: keepRef(s.jt),
       pei: s.pei.filter(keepRef),
       zi: [],
-      bioText: narrativeOf(byId.get(id))
+      bioText: narrativeOf(byId.get(id)) + adoptionOutNote(id)
     }
   })
   kept.forEach(id => {

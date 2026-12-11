@@ -36,6 +36,47 @@ function marriageClause(wives) {
   return parts.length ? endSentence(parts.join("，")) : ""
 }
 
+/* ================================================================
+ * 关系类型归一化（第 4 条：两字段合并为单一「关系类型」）
+ * 新枚举：出继为嗣 / 出养 / 兼祧 / 继子女；空表示无特殊关系。
+ * 旧库 family_relationship（入继/出继/出养/入赘…）与 parent_relationship
+ * （嗣子/祧子/养子…）在此统一映射，保证旧谱打开后表单与打印都能正确识别。
+ * 入赘/出赘属婚姻，映射为空（婚配类型里另有「招赘/入赘」）。
+ * ================================================================ */
+const NEW_REL_TYPES = ['出继为嗣', '出养', '兼祧', '继子女']
+
+const REL_TYPE_MAP = {
+  '出继': '出继为嗣', '出嗣': '出继为嗣', '入继': '出继为嗣', '入嗣': '出继为嗣',
+  '出养': '出养', '入养': '出养',
+  '出祧': '兼祧', '入祧': '兼祧',
+  '嗣子': '出继为嗣', '嗣女': '出继为嗣',
+  '祧子': '兼祧',
+  '养子': '出养', '养女': '出养',
+  '继子': '继子女', '继女': '继子女'
+}
+
+export function normalizeRelationshipType(p) {
+  if (!p) return ''
+  const raw = String(p.family_relationship || '').trim()
+  if (NEW_REL_TYPES.includes(raw)) return raw
+  if (REL_TYPE_MAP[raw]) return REL_TYPE_MAP[raw]
+  const parent = String(p.parent_relationship || '').trim()
+  if (REL_TYPE_MAP[parent]) return REL_TYPE_MAP[parent]
+  return ''
+}
+
+/* 关系类型 + 性别 → 只读称谓（父辈视角），由系统推导，避免人工填出矛盾组合 */
+export function deriveRelationshipLabel(relType, gender) {
+  const male = gender !== 'F'
+  switch (relType) {
+    case '出继为嗣': return male ? '嗣子' : '嗣女'
+    case '出养': return male ? '养子' : '养女'
+    case '兼祧': return '祧子'
+    case '继子女': return male ? '继子' : '继女'
+    default: return ''
+  }
+}
+
 /**
  * 拼接行传全文
  * @param {object} p 人员记录（谱名 name / 名讳 hui / 字 zi / 号 hao / 学历 / 职业 / 官职 / 成就 / 评价 / 事迹 / 生卒葬 / 殇）

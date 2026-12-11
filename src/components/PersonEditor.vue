@@ -256,30 +256,19 @@
         </el-select>
       </el-form-item>
 
-      <el-form-item label="与上称谓">
-        <el-select v-model="form.parent_relationship" placeholder="请选择称谓">
-          <el-option label="嗣子" value="嗣子" />
-          <el-option label="继子" value="继子" />
-          <el-option label="继女" value="继女" />
-          <el-option label="养子" value="养子" />
-          <el-option label="养女" value="养女" />
-          <el-option label="祧子" value="祧子" />
-        </el-select>
-      </el-form-item>
-      
-      <el-form-item label="家庭关系">
-        <el-select v-model="form.family_relationship" placeholder="请选择家庭关系">
-          <el-option label="入继" value="入继" />
-          <el-option label="出继" value="出继" />
-          <el-option label="入养" value="入养" />
+      <el-form-item label="关系类型">
+        <el-select v-model="form.family_relationship" placeholder="请选择关系类型" clearable>
+          <el-option label="出继为嗣" value="出继为嗣" />
           <el-option label="出养" value="出养" />
-          <el-option label="入嗣" value="入嗣" />
-          <el-option label="出嗣" value="出嗣" />
-          <el-option label="入祧" value="入祧" />
-          <el-option label="出祧" value="出祧" />
-          <el-option label="入赘" value="入赘" />
-          <el-option label="出赘" value="出赘" />
+          <el-option label="兼祧" value="兼祧" />
+          <el-option label="继子女" value="继子女" />
         </el-select>
+        <div class="field-hint">过继/出养请在上方填「本生父」；兼祧请填「兼祧」。入赘/出赘属婚姻，请在配偶的婚配类型中设置。</div>
+      </el-form-item>
+
+      <el-form-item label="称谓（自动）">
+        <el-input :model-value="derivedRelationship" disabled placeholder="由关系类型与性别自动推导" />
+        <div class="field-hint">称谓由系统推导，不可手工填写，避免与过继方向矛盾。</div>
       </el-form-item>
       
           </div>
@@ -378,7 +367,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { User, Male, Female, ArrowDown } from '@element-plus/icons-vue'
 import { GenealogyDB } from '../utils/db'
 import { parseRank } from '../utils/rank'
-import { buildBioText } from '../utils/bioText'
+import { buildBioText, normalizeRelationshipType, deriveRelationshipLabel } from '../utils/bioText'
 import { geocodeAddress } from '../utils/amap'
 import ZibeiManager from './ZibeiManager.vue'
 
@@ -490,6 +479,31 @@ watch(() => form.death_date, (val) => {
 })
 
 const personOptionLabel = (p) => `${p.name}（${p.generation || '?'}世）`
+
+/* 第 4 条：关系类型归一化 + 称谓只读推导。
+ * 加载旧库时把 family_relationship/parent_relationship 旧值收敛为单一关系类型；
+ * 称谓由「关系类型 + 性别」自动推导，只读展示，不再人工填写，避免矛盾组合。 */
+const derivedRelationship = computed(() => deriveRelationshipLabel(form.family_relationship, form.gender))
+
+/* 称谓随「关系类型 + 性别」自动同步到存储字段，供行传注记与打印读取 */
+watch(derivedRelationship, label => { form.parent_relationship = label }, { immediate: true })
+
+/* 保存前校验关系类型与 bf_id/jt_id 的一致性，返回错误文案或空串 */
+const validateRelations = () => {
+  const rel = form.family_relationship || ''
+  if (!rel) return ''
+  const needsBioFather = (rel === '出继为嗣' || rel === '出养')
+  if (needsBioFather && !form.bf_id) {
+    return `「${rel}」需填写本生父（出继者生父）；若只是本房亲子，请清空关系类型。`
+  }
+  if (rel === '兼祧' && !form.jt_id) {
+    return '「兼祧」需选择兼祧对象（被兼祧之伯/叔）。'
+  }
+  if (form.bf_id && !needsBioFather) {
+    return `已填写本生父，但关系类型为「${rel}」；请选择「出继为嗣」或「出养」。`
+  }
+  return ''
+}
 
 // 字辈保存后回调
 const handleZibeiSaved = () => {
@@ -810,8 +824,9 @@ watch(() => props.person, async (newPerson) => {
       mother_name: motherName,
       bf_id: newPerson.bf_id || '',
       jt_id: newPerson.jt_id || '',
-      parent_relationship: newPerson.parent_relationship || '',
-      family_relationship: newPerson.family_relationship || '',
+      // 第 4 条：两字段合并——关系类型归一化，称谓由系统推导（见 derivedRelationship 的 watch）
+      parent_relationship: '',
+      family_relationship: normalizeRelationshipType(newPerson),
       occupation: newPerson.occupation || '',
       official_title: newPerson.official_title || '',
       education: newPerson.education || '',
@@ -880,7 +895,15 @@ const handleSave = async () => {
       Object.keys(openGroups).forEach((k) => { openGroups[k] = true })
       return
     }
-    
+
+    // 第 4 条：关系类型与 bf_id/jt_id 的一致性校验（避免矛盾组合）
+    const relErr = validateRelations()
+    if (relErr) {
+      openGroups.inherit = true
+      ElMessage.warning(relErr)
+      return
+    }
+
     saving.value = true
     try {
       // 清理表单数据，将 undefined 转为 null
