@@ -210,7 +210,7 @@ const submitRegister = () => doAuth(regForm, regFormRef.value, true)
   width: 100%;
   height: 420px;
   overflow: hidden;
-  background: #ffffff;
+  background: var(--color-surface-glass);
 }
 
 /* 双表单：宽 60%（1:1.5），注册态滑到右侧 40% 起（平移 66.67% 自宽 = 容器 40%） */
@@ -246,7 +246,7 @@ const submitRegister = () => doAuth(regForm, regFormRef.value, true)
 .auth-register {
   z-index: 1;
   opacity: 0;
-  background: #ffffff;
+  background: var(--color-surface-solid);
   pointer-events: none;
 }
 

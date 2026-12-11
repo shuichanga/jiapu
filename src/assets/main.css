@@ -29,6 +29,15 @@
   --color-neutral-700: #374151;
   --color-neutral-800: #1f2937;
   --color-neutral-900: #111827;
+
+  /* 表面透明度（全局可调）：弹窗 / 侧边栏 / 卡片统一引用这里，改一处即可整体调整。
+   * --color-surface-glass 半透明表面；--color-surface-solid 供必须遮挡内容的场景（吸附条/打印画布等）。
+   * Element Plus 的弹层与组件底色一并接入，保证原生弹窗与自定义卡片观感一致。 */
+  --color-surface-glass: rgba(255, 255, 255, 0.75);
+  --color-surface-solid: #ffffff;
+  --el-bg-color: var(--color-surface-glass);
+  --el-bg-color-overlay: var(--color-surface-glass);
+
   --color-success: #10b981;
   --color-warning: #f59e0b;
   --color-error: #ef4444;
@@ -97,7 +106,7 @@ body {
 
 /* 通用样式 */
 .page-container {
-  background: white;
+  background: var(--color-surface-glass);
   border-radius: 8px;
   padding: var(--space-4);
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);

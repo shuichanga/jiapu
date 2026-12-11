@@ -162,7 +162,7 @@
               <h4 class="subsection-title">配偶信息</h4>
               <div class="spouses-list">
                 <div v-for="(spouse, index) in spouses" :key="spouse.id" class="spouse-item">
-                  <el-tag size="large">{{ spouse.marriage_type || (spouse.marriage_order === 1 ? '原配' : `继配${spouse.marriage_order}`) }}</el-tag>
+                  <el-tag size="large">{{ spouse.marriage_type || (spouse.marriage_order === 1 ? '元配' : `继配${spouse.marriage_order}`) }}</el-tag>
                   <span class="spouse-name">{{ spouse.name }}</span>
                   <el-select
                     v-if="!readOnly"
@@ -341,7 +341,8 @@
             <el-icon class="group-arrow"><ArrowDown /></el-icon>
           </button>
           <div class="group-body" v-show="openGroups.bioPreview">
-            <p class="bio-preview-intro">各字段按下列顺序拼成行传，留空的字段整段跳过。结果见本栏顶部「行传 · 实时拼接」。</p>
+            <p class="bio-preview-intro">各字段按下列顺序拼成行传，留空的字段整段跳过。此处仅预览个人履历，结果见族谱树上的「行传 · 实时拼接」气泡。</p>
+            <p class="bio-preview-note">配偶、生子、传子由系统按族谱树关系自动生成并写入打印行传（子名带朱色页码引用），此处不显示，请勿误以为漏填。</p>
             <dl class="bio-map">
               <div class="bio-map-row"><dt>名讳 / 字 / 号</dt><dd>公讳××，字××，号××。</dd></div>
               <div class="bio-map-row"><dt>学历</dt><dd>少时××。</dd></div>
@@ -1041,7 +1042,7 @@ const addChildToMother = async (childId) => {
 
 <style scoped>
 .person-editor {
-  background: white;
+  background: var(--color-surface-glass);
   border-radius: 8px;
   padding: var(--space-4);
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
@@ -1063,7 +1064,7 @@ const addChildToMother = async (childId) => {
   gap: var(--space-2);
   margin-bottom: var(--space-3);
   padding-bottom: var(--space-2);
-  background: white;
+  background: var(--color-surface-solid);
   border-bottom: 1px solid var(--color-neutral-200);
 }
 
@@ -1074,7 +1075,7 @@ const addChildToMother = async (childId) => {
   left: calc(-1 * var(--space-4));
   right: calc(-1 * var(--space-4));
   height: var(--space-4);
-  background: white;
+  background: var(--color-surface-solid);
 }
 
 .header-actions {
@@ -1167,6 +1168,16 @@ const addChildToMother = async (childId) => {
   font-size: var(--text-xs);
   line-height: 1.6;
   color: var(--color-neutral-500);
+}
+
+.bio-preview-note {
+  margin: 0 0 var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border-left: 3px solid var(--color-primary);
+  background: var(--color-neutral-50);
+  font-size: var(--text-xs);
+  line-height: 1.6;
+  color: var(--color-neutral-600);
 }
 
 .bio-map {

@@ -15,7 +15,7 @@
  * ================================================================ */
 
 import { ordCN, parseRank } from './rank'
-import { buildBioText } from './bioText'
+import { buildBioText, buildBioNarrative } from './bioText'
 
 /* 配偶判定（同引擎 data.js isSpouse） */
 function isSpouseLabel(label) {
@@ -171,8 +171,12 @@ export function buildEngineData({ persons = [], marriages = [], parentChild = []
     if (husbandOf.has(p.id)) {
       const hus = husbandOf.get(p.id)
       const list = wivesOf.get(hus) || []
-      if (wifeTypeOf.get(p.id) === '继配') return "继配"
-      return list.indexOf(p.id) > 0 ? "继配" : "配"
+      const type = wifeTypeOf.get(p.id)
+      /* 单配偶「配」；多配偶：首位「元配」，其余按 marriage_type（继配/侧室…），无则「继配」。
+       * 与引擎样例 data.js（配程氏 / 元配王氏·继配李氏·侧室张氏）体例一致。 */
+      if (list.length <= 1) return "配"
+      if (list.indexOf(p.id) === 0) return type && type !== '配' ? type : "元配"
+      return type && type !== '配' ? type : "继配"
     }
     return "始祖"
   }
@@ -199,12 +203,18 @@ export function buildEngineData({ persons = [], marriages = [], parentChild = []
     return parts.join("，")
   }
 
-  /* 行传拼接已抽为共享模块 ./bioText（打印与表单实时预览共用），此处只解析女眷的父亲对象传入。
-   * 女眷起首借父讳定位，需用 fuIdOf 的兜底解析（father_id 缺失时从 parent_child 推导）。 */
-  const bioTextOf = p => {
+  /* 行传叙事段（打印用）：共享 ./bioText 的 buildBioNarrative——起首+履历+生卒葬+提亲句，
+   * 不含关系段（生子/传子由引擎按 fu/mu/pei 生成，子名带朱色页码引用）。
+   * 女眷起首借父讳定位，需用 fuIdOf 的兜底解析（father_id 缺失时从 parent_child 推导）。
+   * 提亲句取本夫配偶列表，称谓用 labelOf 推导（单配「配」、多配「元配/继配/侧室」）。 */
+  const narrativeOf = p => {
     const dadId = fuIdOf(p)
     const dad = dadId ? byId.get(dadId) : null
-    return buildBioText(p, dad)
+    const wives = (wivesOf.get(p.id) || [])
+      .map(id => byId.get(id))
+      .filter(Boolean)
+      .map(w => ({ title: labelOf(w), name: String(w.name || "") }))
+    return buildBioNarrative(p, dad, wives)
   }
 
   /* 全量人物（引擎字段） */
@@ -215,6 +225,7 @@ export function buildEngineData({ persons = [], marriages = [], parentChild = []
       label: labelOf(p),
       gen: genOf(p),
       z: String(p.zi || ""),               // persons.zi = 字
+      hui: String(p.hui || ""),            // persons.hui = 名讳（引擎关系段公讳用）
       born: String(p.birth_date || ""),
       died: String(p.death_date || ""),
       burial: String(p.burial_place || ""),
@@ -257,6 +268,9 @@ export function buildEngineData({ persons = [], marriages = [], parentChild = []
       label: s.label,
       gen: s.gen,
       z: s.z,
+      hui: s.hui,
+      gender: s.gender,
+      shang: s.shang,
       born: s.born,
       died: s.died,
       burial: s.burial,
@@ -267,7 +281,7 @@ export function buildEngineData({ persons = [], marriages = [], parentChild = []
       jt: keepRef(s.jt),
       pei: s.pei.filter(keepRef),
       zi: [],
-      bioText: bioTextOf(byId.get(id))
+      bioText: narrativeOf(byId.get(id))
     }
   })
   kept.forEach(id => {
@@ -355,6 +369,7 @@ export function buildEngineData({ persons = [], marriages = [], parentChild = []
   return {
     people,
     order,
+    autoBio: true,   // 叙事段由网站拼，关系段（生子/传子/无出/无嗣 + 朱色索引）由引擎按 fu/mu/pei 生成
     info: {
       total: persons.length,
       kept: kept.size,

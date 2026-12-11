@@ -437,7 +437,7 @@ onUnmounted(() => {
 
 .map-sidebar {
   width: 280px;
-  background: white;
+  background: var(--color-surface-glass);
   border: 1px solid #e5e7eb;
   border-radius: 8px;
   display: flex;
@@ -514,7 +514,7 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   gap: var(--space-1);
-  background: white;
+  background: var(--color-surface-glass);
   border-radius: 8px;
   padding: var(--space-1);
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
@@ -655,7 +655,7 @@ onUnmounted(() => {
 
 :deep(.marker-tooltip) {
   padding: var(--space-2);
-  background: white;
+  background: var(--color-surface-glass);
   border-radius: 6px;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
 }
@@ -673,7 +673,7 @@ onUnmounted(() => {
 
 :deep(.marker-detail) {
   padding: var(--space-3);
-  background: white;
+  background: var(--color-surface-glass);
   border-radius: 8px;
   max-width: 300px;
 }

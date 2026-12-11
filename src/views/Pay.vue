@@ -234,7 +234,7 @@ onUnmounted(stopPolling)
 }
 
 .pay-card {
-  background: #ffffff;
+  background: var(--color-surface-glass);
   border: 1px solid #e5e7eb;
   border-radius: 8px;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);

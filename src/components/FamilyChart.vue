@@ -582,7 +582,7 @@ defineExpose({ reload: renderChart })
   --dx-rule: rgba(42, 33, 24, 0.85);
   --dx-line: rgba(42, 33, 24, 0.55);
   --dx-zhu: #a63a2b;
-  background: white;
+  background: var(--color-surface-glass);
   border-radius: 8px;
   padding: var(--space-4);
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
@@ -765,7 +765,7 @@ defineExpose({ reload: renderChart })
   max-width: calc(100% - var(--space-6));
   display: flex;
   flex-direction: column;
-  background: #ffffff;
+  background: var(--color-surface-glass);
   border: 1px solid var(--color-neutral-300);
   border-radius: 8px;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);

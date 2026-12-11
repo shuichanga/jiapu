@@ -79,7 +79,7 @@
     <el-empty v-if="!state.dbLoaded" description="请先打开或创建数据库" :image-size="200">
       <template #description>
         <p>点击"打开数据库"加载已有族谱</p>
-        <p>或点击"另存为"创建新族谱</p>
+        <p>或点击"创建新族谱"开始编修</p>
       </template>
       <div class="empty-actions">
         <el-button type="primary" @click="handleOpenDb">打开数据库</el-button>
@@ -1001,7 +1001,7 @@ const ganZhiToSolar = (ganZhiStr) => {
   align-items: center;
   margin-bottom: var(--space-4);
   padding: var(--space-4);
-  background: white;
+  background: var(--color-surface-glass);
   border-radius: 8px;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
 }
@@ -1082,7 +1082,7 @@ const ganZhiToSolar = (ganZhiStr) => {
   max-height: min(60%, 460px);
   display: flex;
   flex-direction: column;
-  background: #fff;
+  background: var(--color-surface-glass);
   border: 1px solid var(--color-neutral-200);
   border-left: 3px solid var(--color-primary);
   border-radius: 10px;

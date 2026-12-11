@@ -163,7 +163,7 @@ defineExpose({
 
 <style scoped>
 .genealogy-tree {
-  background: white;
+  background: var(--color-surface-glass);
   border-radius: 8px;
   padding: var(--space-4);
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);

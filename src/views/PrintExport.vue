@@ -115,12 +115,12 @@ async function reloadData() {
     return
   }
   const endGen = rangeCount.value === 'all' ? Infinity : startGeneration.value + (+rangeCount.value) - 1
-  const { people, order } = engineDataFromDb(db, {
+  const { people, order, autoBio } = engineDataFromDb(db, {
     includeDaughters: includeDaughters.value,
     startGen: startGeneration.value,
     endGen
   })
-  await eng.setData({ people, order })
+  await eng.setData({ people, order, autoBio })
   personCount.value = order.length
   if (!order.length) ElMessage.info('当前代数范围内没有可排版的人员')
   /* 重建书页后按当前 iframe 尺寸重新适配 */
@@ -140,7 +140,7 @@ async function initEngine() {
     eng = ZP.create({ mount: inner, src: '/genealogy/index.html', width: '100%', height: '100%' })
     await eng.ready
     /* 谱名/卷号/堂号等族谱信息由用户在引擎自带设置面板填写（引擎自行持久化），宿主不推送 */
-    patchIframePrint()
+    installPrintGate()
     await reloadData()
     /* 加载完成、布局稳定后再适配一次，并监听宿主侧尺寸变化 */
     requestAnimationFrame(() => requestAnimationFrame(notifyEngineResize))
@@ -157,39 +157,46 @@ function teardown() {
   if (resizeObserver) { resizeObserver.disconnect(); resizeObserver = null }
   if (eng) { eng.destroy(); eng = null }
   if (mountRef.value) mountRef.value.innerHTML = ''
-  iframePrintOriginal = null
   personCount.value = 0
 }
 
 /* ============ 打印/导出权限拦截 ============
- * 引擎所有打印触发点（正文打印、封面·封底导出、bridge print/printCover）
- * 都收敛在 iframe 内的 window.print()，且 iframe 与宿主同源：
- * eng.ready 后补丁 contentWindow.print，点击时校验登录态与 perm.print，引擎零改动。 */
-let iframePrintOriginal = null
-
-function patchIframePrint() {
+ * 鉴权前置到「引擎设置 print-cv 类」之前：
+ * 不再改写引擎的 window.print（改写会把同步打印变成异步，封面导出时引擎 600ms 的
+ * 样式恢复定时器会抢在鉴权完成后的真正打印之前执行，导致打出来仍是正文）。
+ * 改为 eng.ready 后向同源 iframe 注入鉴权闸门 __zpPrintGate（async → boolean）：
+ * 引擎每个打印入口先 await 闸门，通过后才同步设置 print-cv/@page 并调用原生 window.print。
+ * 本地预览（vite dev / 本机 preview）免登录放行，部署到正式域名后自动失效。 */
+function installPrintGate() {
   const win = eng?.iframe?.contentWindow
-  if (!win || win.__zpPrintGated) return
-  iframePrintOriginal = win.print.bind(win)
-  win.__zpPrintGated = true
-  win.print = () => { gatePrint() }
+  if (!win || win.__zpPrintGateInstalled) return
+  win.__zpPrintGateInstalled = true
+  win.__zpPrintGate = gatePrint
 }
 
-function allowIframePrint() {
-  if (iframePrintOriginal) iframePrintOriginal()
+/* 本地预览免登录：vite dev（编译期常量，生产构建恒 false）或本机回环地址直接放行。
+ * 部署到正式域名后 hostname 非回环，自动恢复完整鉴权，不会影响线上。
+ * 需要在本地验证登录/扣次流程时，URL 加 ?printAuth=1 强制走正常鉴权。 */
+function isLocalPreview() {
+  try {
+    if (new URL(location.href).searchParams.get('printAuth') === '1') return false
+  } catch { /* 无 location 时忽略 */ }
+  if (import.meta.env.DEV) return true
+  if (typeof location === 'undefined') return false
+  const h = String(location.hostname || '').toLowerCase()
+  return h === 'localhost' || h === '127.0.0.1' || h === '::1' || h === '[::1]'
 }
 
+/* 返回 true=放行打印，false=已拦截（登录/购买引导由弹窗负责） */
 async function gatePrint() {
+  if (isLocalPreview()) return true
   /* 已登录但权限刚开通（支付回调后回跳）→ 先刷新一次会话再放行 */
   if (authState.token) await refreshMe()
   if (hasPrintPerm()) {
     /* 服务端扣次（次数包记账）：QUOTA_EXCEEDED 明确拦截；
      * 网络/存储异常放行不扣（fail-open），避免误伤已付费用户 */
     const r = await consumePrint()
-    if (r.ok || (r.status !== 403 && r.status !== 401)) {
-      allowIframePrint()
-      return
-    }
+    if (r.ok || (r.status !== 403 && r.status !== 401)) return true
     await refreshMe().catch(() => {})
     try {
       await ElMessageBox.confirm(
@@ -197,9 +204,9 @@ async function gatePrint() {
         '次数已用完',
         { confirmButtonText: '去购买', cancelButtonText: '取消', type: 'info' }
       )
-    } catch { return }
+    } catch { return false }
     router.push('/pricing')
-    return
+    return false
   }
   if (!authState.token) {
     try {
@@ -208,10 +215,10 @@ async function gatePrint() {
         '需要登录',
         { confirmButtonText: '登录', cancelButtonText: '取消', type: 'info' }
       )
-    } catch { return }
+    } catch { return false }
     /* 原地弹出登录灯箱，登录成功后留在本页，再次点击打印即可 */
     actions.openLoginDialog()
-    return
+    return false
   } else {
     const exhausted = authState.perm.quota != null && Number(authState.perm.used || 0) >= Number(authState.perm.quota)
     try {
@@ -220,8 +227,9 @@ async function gatePrint() {
         exhausted ? '次数已用完' : '需要开通打印服务',
         { confirmButtonText: '去开通', cancelButtonText: '取消', type: 'info' }
       )
-    } catch { return }
+    } catch { return false }
     router.push('/pricing')
+    return false
   }
 }
 
@@ -272,7 +280,7 @@ onUnmounted(teardown)
   flex: 1;
   min-height: 0;
   position: relative;
-  background: white;
+  background: var(--color-surface-solid);
 }
 
 .engine-mount {
@@ -372,7 +380,7 @@ onUnmounted(teardown)
   border: 1px solid var(--color-neutral-300);
   border-radius: 6px;
   font-size: 13px;
-  background: white;
+  background: var(--color-surface-solid);
   cursor: pointer;
   transition: border-color 0.2s;
 }
@@ -401,7 +409,7 @@ onUnmounted(teardown)
   align-items: center;
   justify-content: center;
   gap: var(--space-3);
-  background: white;
+  background: var(--color-surface-solid);
   color: var(--color-error);
   font-weight: 600;
 }

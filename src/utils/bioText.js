@@ -14,16 +14,26 @@
 const norm = val => String(val == null ? "" : val).trim().replace(/\s*\n\s*/g, "。").replace(/[ \t]+/g, " ")
 const endSentence = s => /[。；;.!?]$/.test(s) ? s : `${s}。`
 
-/* 女眷起首：借父谱名+名讳定位（引擎示例「程公讳秀峰之女」）；父不可考则用本人谱名（多为「X氏」）；
+/* 女眷起首：借父谱名+名讳定位（引擎示例「程公讳秀峰之女」）；
+ * 外来配偶（父不可考）不写起首——谱面大字已是本人谱名，再写会重复；行传直接入生子/无出。
  * hui 只用于男丁「公讳」，女眷不套。谱名与名讳同根（「文渊公」/「文渊」）时只留谱名去重。 */
 function femaleHead(p, father) {
-  if (father) {
-    const dadName = String(father.name || "")
-    const dadHui = String(father.hui || "")
-    const sameRoot = dadHui && dadName.replace(/公$/, "") === dadHui
-    return `${dadName}${dadHui && !sameRoot ? `讳${dadHui}` : ""}之女`
-  }
-  return String(p.name || "")
+  if (!father) return ""
+  const dadName = String(father.name || "")
+  const dadHui = String(father.hui || "")
+  const sameRoot = dadHui && dadName.replace(/公$/, "") === dadHui
+  return `${dadName}${dadHui && !sameRoot ? `讳${dadHui}` : ""}之女`
+}
+
+/* 提亲句：单配偶「配X氏。」；多配偶按序「元配X，继配Y，侧室Z。」
+ * wives：[{ title: '配'|'元配'|'继配'|'侧室'…, name: 谱名 }]，按婚姻次序，title 由 engineAdapter
+ * 的 labelOf 补齐（单配偶「配」、多配偶首位「元配」、其余按 marriage_type）。 */
+function marriageClause(wives) {
+  if (!Array.isArray(wives) || !wives.length) return ""
+  const parts = wives
+    .map(w => `${norm(w.title)}${norm(w.name)}`)
+    .filter(Boolean)
+  return parts.length ? endSentence(parts.join("，")) : ""
 }
 
 /**
@@ -79,4 +89,19 @@ export function buildBioText(p, father = null) {
   return clauses.join("")
 }
 
-export default { buildBioText }
+/**
+ * 打印用叙事段：起首 + 履历 + 生卒葬 + 提亲句（男丁），不含生子/传子/无出等关系段。
+ * 关系段交由排版引擎按 fu/mu/pei 关系生成，子名带朱色页码引用（autoBio 模式）。
+ * @param {object} p 人员记录
+ * @param {object|null} father 父亲对象（女眷起首借父讳）
+ * @param {Array<{title:string,name:string}>} wives 配偶列表 [{称谓, 谱名}]，按婚姻次序；无则不拼提亲句
+ * @returns {string} 叙事段
+ */
+export function buildBioNarrative(p, father = null, wives = []) {
+  const narrative = buildBioText(p, father)
+  if (!narrative || !p || p.gender === 'F') return narrative
+  const qin = marriageClause(wives)
+  return qin ? narrative + qin : narrative
+}
+
+export default { buildBioText, buildBioNarrative }

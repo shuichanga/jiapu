@@ -426,7 +426,7 @@ const scrollToOrigin = () => {
 .prose-card {
   max-width: 960px;
   margin: 0 auto;
-  background: white;
+  background: var(--color-surface-glass);
   border: 1px solid #e8e4de;
   border-radius: 16px;
   padding: var(--space-6);
@@ -454,7 +454,7 @@ const scrollToOrigin = () => {
 }
 .row-grid.compact { margin-top: var(--space-5); }
 .row-card {
-  background: white;
+  background: var(--color-surface-glass);
   border: 1px solid #e8e4de;
   border-radius: 16px;
   padding: var(--space-5);
@@ -479,7 +479,7 @@ const scrollToOrigin = () => {
   margin: 0 auto;
 }
 .feature-card {
-  background: white;
+  background: var(--color-surface-glass);
   border-radius: 16px;
   padding: var(--space-5);
   text-align: left;
@@ -544,7 +544,7 @@ const scrollToOrigin = () => {
   gap: var(--space-3);
   text-align: left;
   padding: var(--space-4);
-  background: white;
+  background: var(--color-surface-glass);
   border: 1px solid #e8e4de;
   border-radius: 14px;
   cursor: pointer;
@@ -577,7 +577,7 @@ const scrollToOrigin = () => {
 .stat-card {
   text-align: center;
   padding: var(--space-5);
-  background: white;
+  background: var(--color-surface-glass);
   border: 1px solid #e8e4de;
   border-radius: 16px;
 }
