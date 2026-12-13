@@ -87,6 +87,35 @@
       </div>
     </el-empty>
 
+    <!-- 打开数据库：每次先选打开方式（上次的库 / 换一个文件夹） -->
+    <el-dialog
+      v-model="openSourceDialogVisible"
+      title="打开数据库"
+      width="440px"
+      destroy-on-close
+    >
+      <p style="margin:0 0 16px;font-size:13px;color:var(--el-text-color-regular)">
+        请选择打开方式：
+      </p>
+      <div class="open-source-options">
+        <button
+          v-if="lastFolderLabel"
+          type="button"
+          class="open-source-card"
+          @click="openLastFolder"
+        >
+          <strong>打开上次的库</strong>
+          <span>{{ lastFolderLabel }}</span>
+          <em>沿用上次使用的文件夹，无需重新选择</em>
+        </button>
+        <button type="button" class="open-source-card" @click="pickNewFolder">
+          <strong>换一个文件夹</strong>
+          <span>重新选择库文件夹</span>
+          <em>打开另一份族谱，或上次的库已移动</em>
+        </button>
+      </div>
+    </el-dialog>
+
     <!-- 族谱文件夹内有多个 .db 时，选择要打开的库 -->
     <el-dialog
       v-model="openDbDialogVisible"
@@ -125,18 +154,28 @@
           </el-select>
         </el-form-item>
         <el-form-item label="代数范围">
-          <el-select v-model="pubRange" style="width: 100%">
+          <el-select
+            v-model="pubRange"
+            filterable
+            allow-create
+            default-first-option
+            style="width: 100%"
+            placeholder="选择或输入代数（如 18）"
+          >
             <el-option value="all" label="全部" />
             <el-option v-for="n in pubRangeOptions" :key="n" :value="n" :label="n + ' 代'" />
           </el-select>
         </el-form-item>
-        <p class="publish-meta">
+        <p v-if="pubRangeInvalid" class="publish-meta publish-error">
+          代数范围需为正整数（如 18），或选择「全部」。
+        </p>
+        <p v-else class="publish-meta">
           将发布第 {{ pubStart }} ~ {{ pubEndGen }} 代共 {{ pubPersonCount }} 人，上传后整体替换当前在线库（私版随即只读展示新版）。
         </p>
       </el-form>
       <template #footer>
         <el-button @click="publishDialogVisible = false">取消</el-button>
-        <el-button type="primary" :loading="publishing" @click="handlePublish">发布</el-button>
+        <el-button type="primary" :loading="publishing" :disabled="pubRangeInvalid" @click="handlePublish">发布</el-button>
       </template>
     </el-dialog>
 
@@ -488,31 +527,21 @@ const handleAddPersonConfirm = async () => {
   })
 }
 
-/* ============ 打开族谱：选文件夹 → 定位 .db → 绑定同级 photos ============ */
+/* ============ 打开族谱：选文件夹 → 定位 .db → 绑定同级 photos ============
+ * 每次点「打开数据库」都先弹二选一：上次的库 / 换一个文件夹。
+ * 不再静默复用上次目录——否则用户想换库时会被反复拉回旧库，既换不了库，
+ * 也无法切到本地库（readOnly 一直为 true，发布在线库按钮因此不显示）。 */
+const openSourceDialogVisible = ref(false)
 const openDbDialogVisible = ref(false)
 const dbFileOptions = ref([])
 const selectedDbFileName = ref('')
+const lastFolderLabel = ref('')
 let pendingDirHandle = null
 
-// 尝试复用上次文件夹；授权失效时只需一次用户手势重新授权
-const restoreLastFolder = async () => {
+// 读取上次库信息，仅用于对话框展示（不在这里静默打开）
+const loadLastFolderLabel = async () => {
   const last = await getLastFolder()
-  if (!last || !last.handle) return null
-  const perm = await queryFolderPermission(last.handle, 'readwrite')
-  if (perm === 'granted') return { handle: last.handle, dbName: last.dbName }
-  if (perm === 'prompt') {
-    try {
-      await ElMessageBox.confirm(
-        '是否继续使用上次的族谱文件夹？授权一次后无需重新选择目录。',
-        '恢复族谱文件夹',
-        { type: 'info', confirmButtonText: '继续使用', cancelButtonText: '换一个文件夹' }
-      )
-      if (await requestFolderPermission(last.handle, 'readwrite')) {
-        return { handle: last.handle, dbName: last.dbName }
-      }
-    } catch (e) { /* 用户选择换一个文件夹 */ }
-  }
-  return null
+  lastFolderLabel.value = last && last.handle ? (last.dbName || '上次使用的文件夹') : ''
 }
 
 const handleOpenDb = async () => {
@@ -520,39 +549,75 @@ const handleOpenDb = async () => {
     ElMessage.error('请使用 Chrome / Edge 浏览器打开本地族谱文件夹')
     return
   }
+  await loadLastFolderLabel()
+  openSourceDialogVisible.value = true
+}
 
-  const restored = await restoreLastFolder()
-  let dirHandle = restored ? restored.handle : null
-  let dbFiles = dirHandle ? await listDbFiles(dirHandle) : []
-
-  // 记忆的文件夹里已经没有库文件 → 回退到手选
-  if (!dbFiles.length && restored) {
-    ElMessage.info('上次的文件夹内没有找到族谱文件，请重新选择')
-    dirHandle = null
+// 分支一：打开上次的库（需要时重新授权）
+const openLastFolder = async () => {
+  openSourceDialogVisible.value = false
+  const last = await getLastFolder()
+  if (!last || !last.handle) {
+    ElMessage.info('没有找到上次的库，请选择一个文件夹')
+    await pickNewFolder()
+    return
   }
-
-  if (!dirHandle) {
+  const perm = await queryFolderPermission(last.handle, 'readwrite')
+  if (perm === 'denied' || perm === 'unsupported') {
+    ElMessage.warning('上次文件夹无权访问，请重新选择')
+    await pickNewFolder()
+    return
+  }
+  if (perm === 'prompt') {
     try {
-      dirHandle = await window.showDirectoryPicker()
+      await ElMessageBox.confirm(
+        '上次文件夹需要重新授权（浏览器的安全要求），授权后即可打开。',
+        '重新授权',
+        { type: 'info', confirmButtonText: '授权并打开', cancelButtonText: '换一个文件夹' }
+      )
+      if (!await requestFolderPermission(last.handle, 'readwrite')) {
+        await pickNewFolder()
+        return
+      }
     } catch (e) {
-      if (e.name !== 'AbortError') ElMessage.error('选择文件夹失败：' + e.message)
+      await pickNewFolder()
       return
     }
-    dbFiles = await listDbFiles(dirHandle)
   }
+  await resolveDbInFolder(last.handle, last.dbName)
+}
 
+// 分支二：重新选一个文件夹
+const pickNewFolder = async () => {
+  openSourceDialogVisible.value = false
+  let dirHandle
+  try {
+    dirHandle = await window.showDirectoryPicker()
+  } catch (e) {
+    if (e.name !== 'AbortError') ElMessage.error('选择文件夹失败：' + e.message)
+    return
+  }
+  await resolveDbInFolder(dirHandle, '')
+}
+
+// 共用：列出文件夹内 .db，单库直接开、多库让用户选
+const resolveDbInFolder = async (dirHandle, preferred) => {
+  let dbFiles
+  try {
+    dbFiles = await listDbFiles(dirHandle)
+  } catch (e) {
+    ElMessage.error('读取文件夹失败：' + (e?.message || e))
+    return
+  }
   if (!dbFiles.length) {
     ElMessage.warning('该文件夹内没有找到 .db / .sqlite 文件')
     return
   }
-
-  // 单个库直接打开；多个库让用户选
   if (dbFiles.length === 1) {
     await doOpenDb(dirHandle, dbFiles[0])
     return
   }
   dbFileOptions.value = dbFiles
-  const preferred = restored && restored.dbName
   selectedDbFileName.value = dbFiles.some(f => f.name === preferred) ? preferred : dbFiles[0].name
   pendingDirHandle = dirHandle
   openDbDialogVisible.value = true
@@ -607,7 +672,6 @@ const handleSaveDb = async () => {
 const publishDialogVisible = ref(false)
 const pubStart = ref(1)
 const pubRange = ref('all')
-const pubRangeOptions = [1, 2, 3, 5, 10, 12]
 const publishing = ref(false)
 
 const pubGenOptions = computed(() => {
@@ -615,9 +679,20 @@ const pubGenOptions = computed(() => {
   const max = rows.reduce((m, p) => Math.max(m, +p.generation || 1), 1)
   return Array.from({ length: max }, (_, k) => k + 1)
 })
+/* 预设跨度覆盖到库内最大代数（不再写死到 12）；allow-create 允许手输任意正整数 */
+const pubRangeOptions = computed(() => Array.from({ length: pubGenOptions.value.length }, (_, k) => k + 1))
+/* 手输值校验：'all' 或正整数才合法；空串/0/负数/小数均判为非法 */
+const pubRangeInvalid = computed(() => {
+  if (pubRange.value === 'all') return false
+  const raw = pubRange.value
+  if (raw === '' || raw == null) return true
+  const n = Number(raw)
+  return !Number.isInteger(n) || n < 1
+})
 const pubEndGen = computed(() => {
   const max = pubGenOptions.value.length
-  return pubRange.value === 'all' ? max : Math.min(max, pubStart.value + (+pubRange.value) - 1)
+  if (pubRange.value === 'all' || pubRangeInvalid.value) return max
+  return Math.min(max, pubStart.value + Number(pubRange.value) - 1)
 })
 
 /* 挂载时刷新会话权限：管理员刚授予 perm.sync 后无需重新登录即可看到发布按钮 */
@@ -639,9 +714,14 @@ const handlePublish = async () => {
     ElMessage.warning('请先登录站长账号')
     return
   }
+  if (pubRangeInvalid.value) {
+    ElMessage.warning('代数范围需为正整数，或选择「全部」')
+    return
+  }
   publishing.value = true
   try {
-    const endGen = pubRange.value === 'all' ? Infinity : pubStart.value + (+pubRange.value) - 1
+    /* 与 pubEndGen 完全同口径：手输跨度也要 clamp 到库内最大代数，避免子集与 URL 上报不一致 */
+    const endGen = pubRange.value === 'all' ? Infinity : pubEndGen.value
     const { data, personCount } = await GenealogyDB.exportSubsetDb({ startGen: pubStart.value, endGen })
     const res = await fetch(`${env.apiBase}/api/sync/db?genStart=${pubStart.value}&genEnd=${pubEndGen.value}&personCount=${personCount}`, {
       method: 'POST',
@@ -1096,6 +1176,10 @@ const ganZhiToSolar = (ganZhiStr) => {
   line-height: 1.5;
 }
 
+.publish-error {
+  color: var(--el-color-danger);
+}
+
 .import-summary {
   margin: 0 0 var(--space-3);
   padding: var(--space-2) var(--space-3);
@@ -1328,5 +1412,45 @@ const ganZhiToSolar = (ganZhiStr) => {
   font-size: var(--text-xs);
   line-height: 1.6;
   color: var(--color-neutral-500);
+}
+
+/* 打开方式二选一卡片 */
+.open-source-options {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.open-source-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  width: 100%;
+  padding: var(--space-4);
+  border: 1px solid var(--color-neutral-200, #e5e7eb);
+  border-radius: 8px;
+  background: #fff;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color .15s, background .15s;
+  font-family: inherit;
+}
+.open-source-card:hover {
+  border-color: #508674;
+  background: #f3f7f5;
+}
+.open-source-card strong {
+  font-size: var(--text-base, 14px);
+  color: var(--color-ink, #2b3a33);
+}
+.open-source-card span {
+  font-size: var(--text-sm, 13px);
+  color: #508674;
+  word-break: break-all;
+}
+.open-source-card em {
+  font-size: var(--text-xs, 12px);
+  font-style: normal;
+  color: var(--color-neutral-500, #8a9490);
 }
 </style>
