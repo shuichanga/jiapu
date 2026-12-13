@@ -34,6 +34,8 @@
       <div v-if="!hasData" class="chart-empty">{{ emptyReason || '请先打开数据库' }}</div>
       <div v-else class="dx-world" :style="worldStyle">
         <svg class="dx-lines" :width="worldW" :height="worldH" aria-hidden="true">
+          <!-- 出继/出养 → 本生父 虚线（引擎复刻方案 T3）：画在实线之下 -->
+          <path v-for="(l, i) in dashLines" :key="'bf' + i" :d="l.d" class="dx-bf-edge" />
           <path v-for="(l, i) in lines" :key="'e' + i" :d="l.d" class="dx-edge" />
           <circle v-for="(d, i) in dots" :key="'c' + i" :cx="d.x" :cy="d.y" r="1.6" class="dx-dot" />
         </svg>
@@ -130,10 +132,13 @@ import { engineDataFromDb } from '../utils/engineAdapter'
 const emit = defineEmits(['open-db', 'refresh'])
 
 /* ============ 吊线图：数据口径复用 engineAdapter（零漂移），版式对齐引擎挂轴（diaoxian.js dxLayoutHang） ============
- * - 珠面：名（竖排）+ 字 + 殇括注 + 出继/兼祧朱色侧签（虚线退役，古法注记统一）
- * - 配偶珠挂夫珠正下方居中、竖向堆叠（SPGAP=4），不占横向 tidy 宽度，占世代向高度（genH）
+ * - 珠面：名（竖排）+ 字 + 殇括注 + 出继/出养/兼祧朱色侧签（浮珠顶上方）
+ * - 配偶珠挂主珠右侧横排、虚线框，占横向 tidy 宽度
  * - 连线（垂珠式竖向）：父底中出线 → 行距中点横串 → 子顶中入线；出入线墨点；线层在珠下层
- * - 同代珠顶对齐（行内居中会让有配偶珠的人被抬升，引擎 TA 17:45 口径）
+ * - 横向用子树轮廓避让：兄弟紧凑并排，仅子树在同一行真实重叠才推开；父主珠居中于首尾子女中点，宽度线性不膨胀
+ * - 行 y 与连线中点统一用树深度（父子恒相邻行）；generation 只作显示世次，不作布局坐标，杜绝 gen 与深度不符时吊线错行
+ * - 出继/出养 → 本生父画朱色虚线（复刻方案 T3；本生父须在图中）
+ * - 同代珠顶对齐（有朱签的行整体预留顶部空间，仍整行顶对齐）
  * - 行首世代签列（TAG_W=64）让位 */
 
 const viewportRef = ref(null)
@@ -142,6 +147,7 @@ const emptyReason = ref('')
 const pearls = ref([])
 const lines = ref([])
 const dots = ref([])
+const dashLines = ref([])
 const tags = ref([])
 const worldW = ref(0)
 const worldH = ref(0)
@@ -263,7 +269,7 @@ function measure(tree, orderIds) {
     const p = people[id]
     const el = document.createElement('div')
     el.className = 'dx-pearl'
-    /* 出继/兼祧朱签为 absolute 侧挂，不进探针（引擎同律：几何零变化） */
+    /* 出继/出养/兼祧朱签为 absolute 浮于珠顶，不进探针（几何零变化） */
     el.innerHTML = `<div class="dx-n">${escapeHtml(p.name || '')}</div>` +
       (shangSet.has(id) ? '<div class="dx-shang">殇</div>' : '')
     probe.appendChild(el)
@@ -321,26 +327,35 @@ function layout(tree) {
   const linesOut = []
   const dotsOut = []
   const visited = {}
+  const depthOf = {}   /* 树深度（父子相邻行）：世代行的唯一口径，不依赖 generation 字段 */
 
   const orderIds = []
   roots.forEach(r => {
-    (function dfs(id) {
+    (function dfs(id, depth) {
       if (visited[id]) return
       visited[id] = true
+      depthOf[id] = depth
       orderIds.push(id)
-      ;(childrenMap[id] || []).forEach(dfs)
-    })(r)  /* roots 是 id 数组 */
+      ;(childrenMap[id] || []).forEach(c => dfs(c, depth + 1))
+    })(r, 0)  /* roots 是 id 数组 */
   })
-  if (!orderIds.length) return { pearlsOut, linesOut, dotsOut, tags: [], worldW: 0, worldH: 0, count: 0 }
+  if (!orderIds.length) return { pearlsOut, linesOut, dotsOut, dashOut: [], tags: [], worldW: 0, worldH: 0, count: 0 }
 
   const size = measure(tree, orderIds)
 
-  /* 世代行：行高 = 行内最高珠组（主珠/配偶珠取大者）；同代珠顶对齐 */
+  /* 世代行：行号 = 树深度 depth（父子必相邻一行），不用 generation 字段。
+   * 根因：generation 是用户填写/引擎推导的显示世次，常与树结构深度不符（兄弟 gen 不同、父子跨代），
+   *   拿它当 y 会把亲兄弟拆到不同行、吊线错乱。树深度来自父子关系，才是布局的唯一可靠口径。
+   * 行高 = 行内最高珠组；有出继/兼祧朱签的行整体顶部预留 JI_TOP，签浮珠顶上方不压上一代。 */
   const minGen = orderIds.reduce((m, id) => Math.min(m, +people[id].gen || 1), Infinity)
+  const JI_TOP = 40   /* 竖排两字朱签（约34px）+ 间距的预留高度，确保签不压珠、不压入线墨点 */
   const rowMaxH = {}
   const rowMaxPearlH = {}
+  const rowHasJi = {}
   orderIds.forEach(id => {
-    const g = (+people[id].gen || 1) - minGen
+    const g = depthOf[id]
+    const p = people[id]
+    if (p.bf || p.jt) rowHasJi[g] = true
     rowMaxH[g] = Math.max(rowMaxH[g] || 0, size[id].groupH)
     rowMaxPearlH[g] = Math.max(rowMaxPearlH[g] || 0, size[id].mainH)
   })
@@ -348,52 +363,106 @@ function layout(tree) {
   let ry = 0
   const maxRow = Math.max(...Object.keys(rowMaxH).map(Number))
   for (let g = 0; g <= maxRow; g++) {
-    rowY[g] = ry
-    ry += (rowMaxH[g] || 0) + ROWGAP
+    rowY[g] = ry + (rowHasJi[g] ? JI_TOP : 0)
+    ry += (rowMaxH[g] || 0) + (rowHasJi[g] ? JI_TOP : 0) + ROWGAP
   }
 
-  /* 横向 tidy 递推（宽度用珠组宽，配偶侧挂计入——不与兄弟珠冲突）：主珠水平居中于子跨 */
-  let cursorX = INSET
+  /* 横向布局：子树轮廓避让（tidy tree）。
+   * 目标：兄弟主珠紧凑并排；只有两棵子树在「同一相对深度行」真实重叠时才推开——
+   *   叶子只在自己行占位，后代再宽也不推挤无子树的兄弟（文德公子树不撑开文智、文兴）。
+   * 父主珠中心落在首尾子女主珠中心中点（2 子左右、3 子左中右）。
+   * 复杂度：宽度随叶子数线性增长，不随深度指数膨胀（规避 2026-12-13 千万 px 事故）。
+   * 口径：行 y = 树深度 rowY[depth]，连线中点同口径。勿改回「父宽 = 子女数 × 最宽子树」。 */
+  const kidsOf = id => (childrenMap[id] || []).filter(c => depthOf[c] === depthOf[id] + 1)
+  const rel = {}       /* 子女相对父左边界的偏移（后序算，含父居中 shift） */
+  const contour = {}   /* contour[id][r]：子树在相对深度 r 行的 [l,r] 占位（子树左边界为 0） */
+
+  /* 后序：自底向上算子树轮廓与子女偏移 */
+  const build = id => {
+    const kids = kidsOf(id)
+    kids.forEach(build)
+    if (!kids.length) {
+      contour[id] = [{ l: 0, r: size[id].groupW }]
+      return
+    }
+    /* 1) 紧凑初排：紧挨前一兄弟右侧（含配偶占宽），间隔 GAP_X —— 无论有无子树 */
+    kids.forEach((k, i) => {
+      rel[k] = i === 0 ? 0 : rel[kids[i - 1]] + size[kids[i - 1]].groupW + GAP_X
+    })
+    /* 2) 轮廓避让：某子女子树与已排子女子树在同相对行重叠，才右移到刚好不重叠 */
+    kids.forEach((k, i) => {
+      let changed = true
+      while (changed) {
+        changed = false
+        for (let j = 0; j < i; j++) {
+          const a = contour[kids[j]], b = contour[k]
+          const maxR = Math.max(a.length, b.length)
+          for (let r = 0; r < maxR; r++) {
+            if (!a[r] || !b[r]) continue
+            const aL = rel[kids[j]] + a[r].l, aR = rel[kids[j]] + a[r].r
+            const bL = rel[k] + b[r].l, bR = rel[k] + b[r].r
+            if (bL < aR + GAP_X && aL < bR + GAP_X) {
+              rel[k] = aR + GAP_X - b[r].l
+              changed = true
+            }
+          }
+        }
+      }
+    })
+    /* 3) 父居中：整段平移子女，使父主珠中心 = 首尾子女主珠中心中点 */
+    const firstC = rel[kids[0]] + size[kids[0]].mainW / 2
+    const lastC = rel[kids[kids.length - 1]] + size[kids[kids.length - 1]].mainW / 2
+    const shift = size[id].mainW / 2 - (firstC + lastC) / 2
+    kids.forEach(k => { rel[k] += shift })
+    /* 4) 汇总本节点轮廓：r=0 自身，r>=1 子女各行并集 */
+    const rows = [{ l: 0, r: size[id].groupW }]
+    const maxChildDepth = Math.max(...kids.map(k => contour[k].length))
+    for (let r = 0; r < maxChildDepth; r++) {
+      let l = Infinity, rr = -Infinity
+      kids.forEach(k => {
+        const seg = contour[k][r]
+        if (seg) { l = Math.min(l, rel[k] + seg.l); rr = Math.max(rr, rel[k] + seg.r) }
+      })
+      if (l <= rr) rows.push({ l, r: rr })
+    }
+    contour[id] = rows
+  }
+  roots.forEach(build)
+
+  /* 绝对定位：子 x = 父 x + 相对偏移；根之间也做轮廓避让，避免不同族支深层交叠 */
   const pos = {}
   let maxY = 0
-  let maxRight = INSET
-
+  const placeAbs = (id, x) => {
+    pos[id] = { x, y: rowY[depthOf[id]] }
+    maxY = Math.max(maxY, pos[id].y + size[id].groupH)
+    kidsOf(id).forEach(k => placeAbs(k, x + rel[k]))
+  }
+  const placedRoots = []
   roots.forEach(root => {
-    const place = (id, gen) => {
-      const kids = childrenMap[id] || []
-      const s = size[id]
-      const enterX = cursorX
-      let left = null
-      let right = null
-      let lastW = 0
-      kids.forEach(c => {
-        const cx = place(c, gen + 1)
-        if (left === null || cx < left) left = cx
-        right = cx
-        lastW = size[c].groupW
-      })
-      let x0
-      if (!kids.length) {
-        x0 = enterX
-        cursorX = enterX + s.groupW + GAP_X
-      } else {
-        const kidsSubW = right + lastW - left
-        x0 = left + (kidsSubW - s.mainW) / 2
-        if (x0 < enterX) x0 = enterX
-        cursorX = Math.max(right + lastW + GAP_X, x0 + s.groupW + GAP_X)
+    let x = 0
+    placedRoots.forEach(pr => {
+      const maxR = Math.max(pr.c.length, contour[root].length)
+      for (let r = 0; r < maxR; r++) {
+        if (!pr.c[r] || !contour[root][r]) continue
+        const need = pr.x + pr.c[r].r + ROOTGAP - contour[root][r].l
+        if (need > x) x = need
       }
-      const y = rowY[gen]
-      pos[id] = { x: x0, y }
-      maxY = Math.max(maxY, y + s.groupH)
-      maxRight = Math.max(maxRight, x0 + s.groupW)
-      return x0
-    }
-    place(root, (+people[root].gen || 1) - minGen)
-    cursorX += ROOTGAP
+    })
+    placeAbs(root, x)
+    placedRoots.push({ c: contour[root], x })
   })
 
-  /* 连线（垂珠式竖向，引擎 dxLayoutHang 口径）：父底中出线→行距中点横串→子顶中入线；出入线墨点 */
+  /* 统一右移，保证最左珠不越过世代签列（轮廓避让可能产生负偏移） */
+  const minX = Math.min(...orderIds.map(id => pos[id].x))
+  const dx = minX < INSET ? INSET - minX : 0
+  if (dx) orderIds.forEach(id => { pos[id].x += dx })
+  let maxRight = Math.max(...orderIds.map(id => pos[id].x + size[id].groupW))
+
+  /* 连线（垂珠式竖向，引擎 dxLayoutHang 口径）：父底中出线→行距中点横串→子顶中入线；出入线墨点。
+   * 关键：中点行取「子女树深度」rowY[depth]，与珠子 y 完全同口径，
+   *   使父线落在父行与子行之间、竖线正好接到子珠顶（不再错行）。 */
   const bxOf = id => pos[id].x + size[id].mainW / 2
+  const dashOut = []   /* 出继/出养 → 本生父 虚线（引擎复刻方案 T3） */
   orderIds.forEach(id => {
     const p = byMeta(tree, id)
     const s = size[id]
@@ -404,7 +473,7 @@ function layout(tree) {
       name: p.name || '',
       z: p.z || '',
       shang: tree.shangSet.has(id),
-      ji: (p.bf ? '出继' : '') + (p.jt ? '兼祧' : ''),
+      ji: (p.bf ? (/出养/.test(p.note || '') ? '出养' : '出继') : '') + (p.jt ? '兼祧' : ''),
       note: p.note || '',
       label: p.label || '',
       gen: p.gen || '',
@@ -415,10 +484,21 @@ function layout(tree) {
       mainH: s.mainH,
       sps: s.sps
     })
-    const zs = childrenMap[id] || []
+    /* 本生父虚线：本人有 bf 且本生父也在图中，则从本人珠顶引虚线到本生父珠底 */
+    const bf = byMeta(tree, id).bf
+    if (bf && pos[bf]) {
+      const fromY = pos[id].y
+      const toY = pos[bf].y + size[bf].mainH
+      const fromX = bxOf(id)
+      const toX = bxOf(bf)
+      dashOut.push({ d: `M ${fromX} ${fromY} L ${toX} ${toY}`, id, bf })
+    }
+
+    const zs = (childrenMap[id] || []).filter(c => pos[c])
     if (!zs.length) return
-    const kidGen = (+people[zs[0]].gen || 1) - minGen
-    const mid = rowY[kidGen] - ROWGAP / 2
+    /* 中点取子女树深度（与珠子同口径），父线降到子行上方半个行距处横串 */
+    const childRow = depthOf[zs[0]]
+    const mid = rowY[childRow] - ROWGAP / 2
     const bx = bxOf(id)
     linesOut.push({ d: `M ${bx} ${pos[id].y + s.mainH} V ${mid}` })
     dotsOut.push({ x: bx, y: pos[id].y + s.mainH })
@@ -430,16 +510,22 @@ function layout(tree) {
     })
   })
 
-  /* 行首世代签 */
+  /* 行首世代签：行=树深度；世次取该行人员的 generation（同代一致时即准确）。 */
+  const rowGen = {}
+  orderIds.forEach(id => {
+    const d = depthOf[id]
+    if (rowGen[d] == null && +people[id].gen > 0) rowGen[d] = +people[id].gen
+  })
   const tagsOut = []
   for (let g = 0; g <= maxRow; g++) {
-    tagsOut.push({ g, y: rowY[g] + rowMaxPearlH[g] / 2, label: genCN(g + minGen) })
+    tagsOut.push({ g, y: rowY[g] + rowMaxPearlH[g] / 2, label: genCN(rowGen[g] || (g + minGen)) })
   }
 
   return {
     pearlsOut,
     linesOut,
     dotsOut,
+    dashOut,
     tags: tagsOut,
     worldW: maxRight + PAD,
     worldH: maxY + PAD,
@@ -479,14 +565,16 @@ async function renderChartInner() {
     pearls.value = []
     lines.value = []
     dots.value = []
+    dashLines.value = []
     tags.value = []
     return
   }
-  const { pearlsOut, linesOut, dotsOut, tags: tagsOut, worldW: w, worldH: h, count } = layout(tree)
+  const { pearlsOut, linesOut, dotsOut, dashOut, tags: tagsOut, worldW: w, worldH: h, count } = layout(tree)
   chartTree.value = tree
   pearls.value = pearlsOut
   lines.value = linesOut
   dots.value = dotsOut
+  dashLines.value = dashOut
   tags.value = tagsOut
   worldW.value = w
   worldH.value = h
@@ -665,6 +753,16 @@ defineExpose({ reload: renderChart })
   stroke-linecap: round;
 }
 
+/* 出继/出养 → 本生父 虚线：细朱色点线，与父子实线区分（引擎 T3 口径） */
+.dx-bf-edge {
+  fill: none;
+  stroke: var(--dx-zhu);
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+  stroke-linecap: round;
+  opacity: 0.55;
+}
+
 .dx-dot {
   fill: var(--dx-line);
 }
@@ -739,12 +837,14 @@ defineExpose({ reload: renderChart })
   align-self: center;
 }
 
-/* 出继/兼祧朱色侧签（absolute 侧挂珠缘，不占珠内空间） */
+/* 出继/出养/兼祧朱色侧签：浮于珠顶上方居中，不再压本体/配偶珠。
+ * 竖排文字，bottom 贴珠顶；布局层为有签节点预留 JI_TOP 高度，避免压上一代。 */
 .dx-ji {
   position: absolute;
-  right: -11px;
-  top: 50%;
-  transform: translateY(-50%);
+  left: 50%;
+  bottom: 100%;
+  transform: translateX(-50%);
+  margin-bottom: 2px;
   writing-mode: vertical-rl;
   font-size: var(--text-xs);
   color: var(--dx-zhu);
@@ -753,6 +853,7 @@ defineExpose({ reload: renderChart })
   padding: var(--space-1) 1px;
   line-height: 1;
   border-radius: 2px;
+  white-space: nowrap;
 }
 
 /* 人员信息卡：固定画布右侧，完整基本信息 + 行传，内容多时卡内滚动 */

@@ -78,7 +78,7 @@
     
     <el-empty v-if="!state.dbLoaded" description="请先打开或创建数据库" :image-size="200">
       <template #description>
-        <p>点击"打开数据库"加载已有族谱</p>
+        <p>点击"打开数据库"选择族谱文件夹加载</p>
         <p>或点击"创建新族谱"开始编修</p>
       </template>
       <div class="empty-actions">
@@ -86,6 +86,30 @@
         <el-button @click="handleSaveAsDb">创建新族谱</el-button>
       </div>
     </el-empty>
+
+    <!-- 族谱文件夹内有多个 .db 时，选择要打开的库 -->
+    <el-dialog
+      v-model="openDbDialogVisible"
+      title="选择族谱文件"
+      width="420px"
+      destroy-on-close
+    >
+      <p style="margin:0 0 12px;font-size:13px;color:var(--el-text-color-regular)">
+        该文件夹内有多个数据库文件，请选择要打开的族谱：
+      </p>
+      <el-select v-model="selectedDbFileName" placeholder="请选择" style="width:100%">
+        <el-option
+          v-for="f in dbFileOptions"
+          :key="f.name"
+          :label="f.name"
+          :value="f.name"
+        />
+      </el-select>
+      <template #footer>
+        <el-button @click="openDbDialogVisible = false">取消</el-button>
+        <el-button type="primary" @click="handleSelectDbFile">打开</el-button>
+      </template>
+    </el-dialog>
 
     <!-- 发布在线库对话框（站长：选代数范围 → 生成完整子集 → 整库上传替换） -->
     <el-dialog
@@ -264,6 +288,13 @@ import { FolderOpened, Download, Plus, Calendar } from '@element-plus/icons-vue'
 import GenealogyTree from '../components/GenealogyTree.vue'
 import PersonEditor from '../components/PersonEditor.vue'
 import { GenealogyDB } from '../utils/db'
+import {
+  getLastFolder,
+  setLastFolder,
+  queryFolderPermission,
+  requestFolderPermission,
+  listDbFiles
+} from '../utils/dirHandleStore'
 import { env } from '../utils/siteConfig'
 import { authState, hasSyncPerm, refreshMe } from '../utils/auth'
 
@@ -457,18 +488,110 @@ const handleAddPersonConfirm = async () => {
   })
 }
 
-// 打开数据库
-const handleOpenDb = async () => {
-  const success = await GenealogyDB.openFile()
-  if (success) {
-    actions.setDbLoaded(true)
-    actions.setDbSource(GenealogyDB.getDbSource())
-    ElMessage.success('数据库加载成功')
+/* ============ 打开族谱：选文件夹 → 定位 .db → 绑定同级 photos ============ */
+const openDbDialogVisible = ref(false)
+const dbFileOptions = ref([])
+const selectedDbFileName = ref('')
+let pendingDirHandle = null
 
-    if (treeRef.value) {
-      refreshTree({ resetExpand: true })
-    }
+// 尝试复用上次文件夹；授权失效时只需一次用户手势重新授权
+const restoreLastFolder = async () => {
+  const last = await getLastFolder()
+  if (!last || !last.handle) return null
+  const perm = await queryFolderPermission(last.handle, 'readwrite')
+  if (perm === 'granted') return { handle: last.handle, dbName: last.dbName }
+  if (perm === 'prompt') {
+    try {
+      await ElMessageBox.confirm(
+        '是否继续使用上次的族谱文件夹？授权一次后无需重新选择目录。',
+        '恢复族谱文件夹',
+        { type: 'info', confirmButtonText: '继续使用', cancelButtonText: '换一个文件夹' }
+      )
+      if (await requestFolderPermission(last.handle, 'readwrite')) {
+        return { handle: last.handle, dbName: last.dbName }
+      }
+    } catch (e) { /* 用户选择换一个文件夹 */ }
   }
+  return null
+}
+
+const handleOpenDb = async () => {
+  if (!window.showDirectoryPicker) {
+    ElMessage.error('请使用 Chrome / Edge 浏览器打开本地族谱文件夹')
+    return
+  }
+
+  const restored = await restoreLastFolder()
+  let dirHandle = restored ? restored.handle : null
+  let dbFiles = dirHandle ? await listDbFiles(dirHandle) : []
+
+  // 记忆的文件夹里已经没有库文件 → 回退到手选
+  if (!dbFiles.length && restored) {
+    ElMessage.info('上次的文件夹内没有找到族谱文件，请重新选择')
+    dirHandle = null
+  }
+
+  if (!dirHandle) {
+    try {
+      dirHandle = await window.showDirectoryPicker()
+    } catch (e) {
+      if (e.name !== 'AbortError') ElMessage.error('选择文件夹失败：' + e.message)
+      return
+    }
+    dbFiles = await listDbFiles(dirHandle)
+  }
+
+  if (!dbFiles.length) {
+    ElMessage.warning('该文件夹内没有找到 .db / .sqlite 文件')
+    return
+  }
+
+  // 单个库直接打开；多个库让用户选
+  if (dbFiles.length === 1) {
+    await doOpenDb(dirHandle, dbFiles[0])
+    return
+  }
+  dbFileOptions.value = dbFiles
+  const preferred = restored && restored.dbName
+  selectedDbFileName.value = dbFiles.some(f => f.name === preferred) ? preferred : dbFiles[0].name
+  pendingDirHandle = dirHandle
+  openDbDialogVisible.value = true
+}
+
+const handleSelectDbFile = async () => {
+  const target = dbFileOptions.value.find(f => f.name === selectedDbFileName.value)
+  if (!target || !pendingDirHandle) return
+  openDbDialogVisible.value = false
+  await doOpenDb(pendingDirHandle, target)
+}
+
+const doOpenDb = async (dirHandle, target) => {
+  const success = await GenealogyDB.openFile(target.handle)
+  if (!success) return
+
+  // 绑定文件夹句柄：只检测同级 photos 是否存在，不自动创建
+  const photosExists = await GenealogyDB.setDirectoryHandle(dirHandle)
+  await setLastFolder(dirHandle, target.name)
+
+  actions.setDbLoaded(true)
+  actions.setDbSource(GenealogyDB.getDbSource())
+  ElMessage.success('族谱加载成功')
+
+  // 有照片记录但缺 photos 才提示；无记录完全不打扰
+  const photoCount = GenealogyDB.getPhotoRecordCount()
+  if (photoCount > 0 && !photosExists) {
+    try {
+      await ElMessageBox.confirm(
+        `该族谱记录了 ${photoCount} 位人物的照片，但文件夹内未找到 photos 子文件夹，照片将无法显示。是否现在创建？`,
+        '缺少照片文件夹',
+        { type: 'warning', confirmButtonText: '现在创建', cancelButtonText: '稍后处理' }
+      )
+      await GenealogyDB.createPhotosDirectory()
+      ElMessage.success('已创建 photos 文件夹')
+    } catch (e) { /* 稍后处理 */ }
+  }
+
+  if (treeRef.value) refreshTree({ resetExpand: true })
 }
 
 // 保存数据库
@@ -542,17 +665,59 @@ const handlePublish = async () => {
   }
 }
 
-// 另存为
+// 新建 / 另存为：选择文件夹，在其中写入 .db，并按需创建同级 photos
 const handleSaveAsDb = async () => {
-  if (!GenealogyDB.getDb()) {
-    await GenealogyDB.init()
+  if (!window.showDirectoryPicker) {
+    ElMessage.error('请使用 Chrome / Edge 浏览器选择族谱文件夹')
+    return
   }
-  const success = await GenealogyDB.saveAsFile()
-  if (success) {
-    actions.setDbLoaded(true)
-    actions.setDbSource(GenealogyDB.getDbSource())
-    ElMessage.success('数据库创建成功')
+  if (!GenealogyDB.getDb()) await GenealogyDB.init()
+
+  let dirHandle
+  try {
+    dirHandle = await window.showDirectoryPicker()
+  } catch (e) {
+    if (e.name !== 'AbortError') ElMessage.error('选择文件夹失败：' + e.message)
+    return
   }
+
+  // 目标已存在时先确认覆盖
+  let exists = false
+  try {
+    await dirHandle.getFileHandle('genealogy.db', { create: false })
+    exists = true
+  } catch (e) { /* 不存在 */ }
+  if (exists) {
+    try {
+      await ElMessageBox.confirm(
+        '所选文件夹内已有 genealogy.db，继续将覆盖该文件。是否继续？',
+        '覆盖确认',
+        { type: 'warning', confirmButtonText: '覆盖', cancelButtonText: '取消' }
+      )
+    } catch (e) { return }
+  }
+
+  const success = await GenealogyDB.saveToFolder(dirHandle, 'genealogy.db')
+  if (!success) return
+  await setLastFolder(dirHandle, 'genealogy.db')
+
+  // 新建时提示生成 photos；已存在则不打扰
+  if (!(await GenealogyDB.hasPhotosFolder())) {
+    try {
+      await ElMessageBox.confirm(
+        '是否在该文件夹下创建 photos 子文件夹，用于存放人物照片？',
+        '创建照片文件夹',
+        { type: 'info', confirmButtonText: '创建', cancelButtonText: '暂不创建' }
+      )
+      await GenealogyDB.createPhotosDirectory()
+      ElMessage.success('已创建 photos 文件夹')
+    } catch (e) { /* 暂不创建 */ }
+  }
+
+  actions.setDbLoaded(true)
+  actions.setDbSource(GenealogyDB.getDbSource())
+  ElMessage.success('族谱已保存到所选文件夹')
+  if (treeRef.value) refreshTree({ resetExpand: true })
 }
 
 /* ============ 导出备份 / 导入合并 ============ */

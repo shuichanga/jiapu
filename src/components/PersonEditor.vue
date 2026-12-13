@@ -25,66 +25,104 @@
           </button>
           <div class="group-body" v-show="openGroups.basic">
 
-      <!-- 照片上传区域 -->
-      <el-form-item label="照片">
-        <div class="photo-upload-area">
-          <div class="photo-container">
-            <img v-if="photoUrl" :src="photoUrl" class="photo-preview" @click="handleViewOriginal" />
-            <div v-else class="photo-placeholder" @click="handleUploadPhoto">
-              <el-icon :size="48"><User /></el-icon>
-              <span>点击上传照片</span>
+      <!-- 身份卡：照片在左，谱名/名讳/性别/世代在右，纵向只占两段 -->
+      <div class="identity-grid">
+        <div class="identity-photo">
+          <el-form-item>
+            <div class="photo-upload-area">
+              <div class="photo-container">
+                <img v-if="photoUrl" :src="photoUrl" class="photo-preview" @click="handleViewOriginal" />
+                <div v-else class="photo-placeholder" @click="handleUploadPhoto">
+                  <el-icon :size="36"><User /></el-icon>
+                  <span>点击上传</span>
+                </div>
+                <div v-if="photoUrl" class="photo-viewer-hint" @click.stop="handleReplacePhoto">点我替换照片</div>
+              </div>
+              <input
+                ref="photoInputRef"
+                type="file"
+                accept="image/*"
+                style="display: none"
+                @change="handlePhotoChange"
+              />
             </div>
-            <div v-if="photoUrl" class="photo-viewer-hint" @click.stop="handleReplacePhoto">点我替换照片</div>
-          </div>
-          <input
-            ref="photoInputRef"
-            type="file"
-            accept="image/*"
-            style="display: none"
-            @change="handlePhotoChange"
-          />
+          </el-form-item>
         </div>
-      </el-form-item>
 
-      <el-form-item label="谱名" prop="name">
-        <el-input v-model="form.name" placeholder="谱面显示名，如：文渊公" />
-      </el-form-item>
+        <div class="identity-fields">
+          <el-form-item label="谱名" prop="name">
+            <el-input v-model="form.name" placeholder="谱面显示名，如：文渊公" />
+          </el-form-item>
 
-      <el-form-item label="名讳" prop="hui">
-        <el-input v-model="form.hui" placeholder="行传用本名，如：文渊（可不填）" />
-      </el-form-item>
-      
-      <el-form-item label="性别" prop="gender">
-        <el-radio-group v-model="form.gender">
-          <el-radio label="M">男</el-radio>
-          <el-radio label="F">女</el-radio>
-        </el-radio-group>
-      </el-form-item>
-      
-      <el-form-item label="世代" prop="generation">
-        <el-input-number v-model="form.generation" :min="1" :max="50" />
-      </el-form-item>
+          <el-form-item prop="hui">
+            <template #label>
+              <span class="label-with-help">名讳
+                <el-tooltip content="行传「公讳××」取本名，如：文渊。可不填，留空则行传省略公讳段。" placement="top" :show-after="200">
+                  <el-icon class="help-icon"><QuestionFilled /></el-icon>
+                </el-tooltip>
+              </span>
+            </template>
+            <el-input v-model="form.hui" placeholder="可不填" />
+          </el-form-item>
+        </div>
+      </div>
+
+      <!-- 性别 + 世代整行并排（放在照片行下方，宽度充足） -->
+      <div class="identity-inline-row identity-inline-under">
+        <el-form-item label="性别" prop="gender">
+          <el-radio-group v-model="form.gender">
+            <el-radio label="M">男</el-radio>
+            <el-radio label="F">女</el-radio>
+          </el-radio-group>
+        </el-form-item>
+
+        <el-form-item label="世代" prop="generation" class="generation-field">
+          <el-input-number v-model="form.generation" :min="1" :max="50" />
+        </el-form-item>
+      </div>
       
       <el-form-item label="字辈/排行">
-        <div class="zibei-paihing-row">
-          <el-select
-            v-model="form.zibei"
-            placeholder="请选择字辈"
-            clearable
-            filterable
-            allow-create
-            default-first-option
-          >
-            <el-option
-              v-for="item in zibeiOptions"
-              :key="item.id"
-              :label="item.name"
-              :value="item.name"
-            />
-          </el-select>
-          <el-input v-model="form.排行" placeholder="如：长子、次子、长女等" />
-          <el-button @click="showZibeiManager = true">字辈管理</el-button>
+        <div class="zibei-paihang-row">
+          <div class="preset-input">
+            <el-input v-model="form.zibei" placeholder="输入或选字辈" clearable>
+              <template #suffix>
+                <el-dropdown trigger="click" placement="bottom-end" @command="v => form.zibei = v">
+                  <el-icon class="preset-trigger"><ArrowDown /></el-icon>
+                  <template #dropdown>
+                    <el-dropdown-menu>
+                      <el-dropdown-item
+                        v-for="item in zibeiOptions"
+                        :key="item.id"
+                        :command="item.name"
+                      >{{ item.name }}</el-dropdown-item>
+                      <el-dropdown-item v-if="!zibeiOptions.length" disabled>暂无字辈，请点「字辈管理」添加</el-dropdown-item>
+                    </el-dropdown-menu>
+                  </template>
+                </el-dropdown>
+              </template>
+            </el-input>
+          </div>
+          <div class="preset-input">
+            <el-input v-model="form.排行" :placeholder="rankPlaceholder" clearable>
+              <template #suffix>
+                <el-dropdown trigger="click" placement="bottom-end" @command="v => form.排行 = v">
+                  <el-icon class="preset-trigger"><ArrowDown /></el-icon>
+                  <template #dropdown>
+                    <el-dropdown-menu>
+                      <el-dropdown-item
+                        v-for="r in rankOptionsByGender"
+                        :key="r"
+                        :command="r"
+                      >{{ r }}</el-dropdown-item>
+                    </el-dropdown-menu>
+                  </template>
+                </el-dropdown>
+              </template>
+            </el-input>
+          </div>
+          <el-button size="small" class="zibei-manage-btn" @click="showZibeiManager = true">字辈管理</el-button>
         </div>
+        <div class="field-hint">谱面排行按同父兄弟长幼填写（男丁论伯仲、女儿单独计）；下拉按当前性别给出预设，六子以上可直接输入；改动会调整树谱内同性别顺序。</div>
       </el-form-item>
       
       <el-form-item label="字号">
@@ -113,12 +151,18 @@
         </div>
       </el-form-item>
 
-      <el-form-item label="在世状态">
+      <el-form-item>
+        <template #label>
+          <span class="label-with-help">在世状态
+            <el-tooltip content="填写逝世日期会自动标为「已故」；留空即「未填」，可在统计页补录。" placement="top" :show-after="200">
+              <el-icon class="help-icon"><QuestionFilled /></el-icon>
+            </el-tooltip>
+          </span>
+        </template>
         <el-select v-model="form.life_status" placeholder="未填" clearable style="width: 100%">
           <el-option label="在世" value="在世" />
           <el-option label="已故" value="已故" />
         </el-select>
-        <div class="field-hint">填写逝世日期会自动标为「已故」；留空即「未填」，可在统计页补录。</div>
       </el-form-item>
 
       <el-form-item label="享年">
@@ -220,7 +264,7 @@
             <el-icon class="group-arrow"><ArrowDown /></el-icon>
           </button>
           <div class="group-body" v-show="openGroups.inherit">
-            <p class="group-hint">谱例：嗣父在上方「父母」处填写；出继者在此选择本生父，齿录自动注记「出为某某嗣」；独子兼承伯、叔两房用「兼祧」。</p>
+            <p class="group-hint">谱例：嗣父/养父在上方「父母」处填写；出继、出养者在此选择本生父，并按原谱填本生父房排行，齿录自动注记「出继某某为嗣」或「出养于某某」；独子兼承伯、叔两房用「兼祧」（限男丁）。</p>
 
       <!-- 家庭关系 -->
       <el-form-item label="父母">
@@ -238,10 +282,25 @@
           class="bf-jt-select"
           filterable
           clearable
-          placeholder="出继者选择本生父（嗣父填上方父亲）"
+          placeholder="出继/出养者选择本生父（嗣父/养父填上方父亲）"
         >
           <el-option v-for="p in malePersonOptions" :key="p.id" :label="personOptionLabel(p)" :value="p.id" />
         </el-select>
+      </el-form-item>
+
+      <el-form-item label="本生父房排行">
+        <el-select
+          v-model="form.bf_rank"
+          class="bf-jt-select"
+          :disabled="!form.bf_id"
+          filterable
+          allow-create
+          clearable
+          placeholder="选填：长子/次子/三子…"
+        >
+          <el-option v-for="r in rankOptions" :key="r" :label="r" :value="r" />
+        </el-select>
+        <div class="field-hint">按本生父原谱中的排行选择（男丁填 X子、女儿填 X女），不随树谱顺序重算；此项在本生父行传中占位，决定在房兄弟的排行顺延。留空则行传只写「子某某」。</div>
       </el-form-item>
 
       <el-form-item label="兼祧">
@@ -256,14 +315,21 @@
         </el-select>
       </el-form-item>
 
-      <el-form-item label="关系类型">
+      <el-form-item>
+        <template #label>
+          <span class="label-with-help">关系类型
+            <el-tooltip content="过继/出养填「本生父」，兼祧（男丁）填「兼祧对象」；入赘/出赘属婚姻，请在配偶的婚配类型中设置。" placement="top" :show-after="200">
+              <el-icon class="help-icon"><QuestionFilled /></el-icon>
+            </el-tooltip>
+          </span>
+        </template>
         <el-select v-model="form.family_relationship" placeholder="请选择关系类型" clearable>
           <el-option label="出继为嗣" value="出继为嗣" />
           <el-option label="出养" value="出养" />
           <el-option label="兼祧" value="兼祧" />
           <el-option label="继子女" value="继子女" />
         </el-select>
-        <div class="field-hint">过继/出养请在上方填「本生父」；兼祧请填「兼祧」。入赘/出赘属婚姻，请在配偶的婚配类型中设置。</div>
+        <div class="field-hint field-rule">本生父、兼祧对象均不可与谱面父亲相同。</div>
       </el-form-item>
 
       <el-form-item label="称谓（自动）">
@@ -282,42 +348,20 @@
           </button>
           <div class="group-body" v-show="openGroups.career">
 
-      <!-- 职业成就 -->
-      <el-form-item label="职业/官职">
-        <div class="public-row">
-          <el-input v-model="form.occupation" placeholder="请输入职业" />
-          <el-input v-model="form.official_title" placeholder="请输入官职" />
-        </div>
-      </el-form-item>      
-      
-      <el-form-item label="学历">
-        <el-input v-model="form.education" placeholder="请输入学历" />
-      </el-form-item>
-      
-      <el-form-item label="主要成就">
-        <el-input
-          v-model="form.achievements"
-          type="textarea"
-          :rows="3"
-          placeholder="请输入主要成就"
-        />
-      </el-form-item>
-      
-      <el-form-item label="历史评价">
-        <el-input
-          v-model="form.evaluation"
-          type="textarea"
-          :rows="3"
-          placeholder="请输入历史评价"
-        />
-      </el-form-item>
-      
-      <el-form-item label="生平事迹">
+      <!-- 履历简介：一段式自由撰写，编写人自行组织措辞 -->
+      <el-form-item>
+        <template #label>
+          <span class="label-with-help">履历简介
+            <el-tooltip content="此段原样写入行传，每行一句自动断句。名讳、字、号及生卒葬仍由上方独立字段填写；留空时旧数据按原规则兜底拼接。" placement="top" :show-after="200">
+              <el-icon class="help-icon"><QuestionFilled /></el-icon>
+            </el-tooltip>
+          </span>
+        </template>
         <el-input
           v-model="form.bio"
           type="textarea"
-          :rows="6"
-          placeholder="请输入个人简介、生平事迹等"
+          :rows="12"
+          placeholder="按谱牒笔法自行组织：出身、学历、官职、事迹、评价等，如「邑庠生，候选知县，历署某某县知县，累迁某某府知府」。每行一句，自动断句。"
         />
       </el-form-item>
           </div>
@@ -330,14 +374,12 @@
             <el-icon class="group-arrow"><ArrowDown /></el-icon>
           </button>
           <div class="group-body" v-show="openGroups.bioPreview">
-            <p class="bio-preview-intro">各字段按下列顺序拼成行传，留空的字段整段跳过。此处仅预览个人履历，结果见族谱树上的「行传 · 实时拼接」气泡。</p>
+            <p class="bio-preview-intro">行传按「起首句 → 履历简介 → 生卒葬」拼接，留空的部分整段跳过。履历简介由编写人自由组织措辞，如何行文由编写人决定。此处仅预览个人履历，结果见族谱树上的「行传 · 实时拼接」气泡。</p>
             <p class="bio-preview-note">配偶、生子、传子由系统按族谱树关系自动生成并写入打印行传（子名带朱色页码引用），此处不显示，请勿误以为漏填。</p>
             <dl class="bio-map">
               <div class="bio-map-row"><dt>名讳 / 字 / 号</dt><dd>公讳××，字××，号××。</dd></div>
-              <div class="bio-map-row"><dt>学历</dt><dd>少时××。</dd></div>
-              <div class="bio-map-row"><dt>职业 / 官职</dt><dd>及长××，××。</dd></div>
-              <div class="bio-map-row"><dt>成就 / 评价 / 事迹</dt><dd>生平××，××，××。</dd></div>
-              <div class="bio-map-row"><dt>生卒 / 葬地</dt><dd>生××，卒××，葬××。</dd></div>
+              <div class="bio-map-row"><dt>履历简介</dt><dd>原文写入；每行视为一句，自动补句号</dd></div>
+              <div class="bio-map-row"><dt>生卒 / 葬地</dt><dd>生××，卒××，葬于××。</dd></div>
               <div class="bio-map-row"><dt>女眷</dt><dd>借父讳起首，如「某公之女。」，不写公讳</dd></div>
               <div class="bio-map-row"><dt>早殇</dt><dd>不撰传文（谱面仅括注「殇」）</dd></div>
             </dl>
@@ -364,9 +406,9 @@
 <script setup>
 import { ref, reactive, watch, computed, inject, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { User, Male, Female, ArrowDown } from '@element-plus/icons-vue'
+import { User, Male, Female, ArrowDown, QuestionFilled } from '@element-plus/icons-vue'
 import { GenealogyDB } from '../utils/db'
-import { parseRank } from '../utils/rank'
+import { parseRank, rankLabel } from '../utils/rank'
 import { buildBioText, normalizeRelationshipType, deriveRelationshipLabel } from '../utils/bioText'
 import { geocodeAddress } from '../utils/amap'
 import ZibeiManager from './ZibeiManager.vue'
@@ -418,6 +460,7 @@ const form = reactive({
   mother_id: '',
   mother_name: '',
   bf_id: '',
+  bf_rank: '',
   jt_id: '',
   parent_relationship: '',
   family_relationship: '',
@@ -443,6 +486,21 @@ const showChildSelection = ref(false)
 const showZibeiManager = ref(false)
 const zibeiOptions = ref([])
 const allMalePersons = ref([])
+
+/* 排行规范选项：子/女各 1~5，供谱面排行与本生父房排行下拉选用。
+ * 下拉均开启 allow-create，六子及以上可直接手输（如「六子」「十女」）。
+ * rankLabel 生成 长子/次子/三子…与 长女/次女…，兼容 parseRank 反解。 */
+const rankOptions = Array.from({ length: 5 }, (_, i) => [rankLabel(i + 1, 'M'), rankLabel(i + 1, 'F')]).flat()
+
+/* 谱面排行下拉只按当前性别给预设：男丁 长子/次子/三子…，女眷 长女/次女/三女…，
+ * 不再男女混排。输入框始终可编辑，六子及以上等非常规排行直接手输即可。
+ * 性别切换后预设即时更新；已填文本不自动改写，交由编写人自行确认。 */
+const rankOptionsByGender = computed(() =>
+  Array.from({ length: 5 }, (_, i) => rankLabel(i + 1, form.gender === 'F' ? 'F' : 'M'))
+)
+const rankPlaceholder = computed(() =>
+  form.gender === 'F' ? '长女/次女，可直接输入' : '长子/次子，可直接输入'
+)
 
 // 加载字辈列表
 const loadZibeiOptions = () => {
@@ -488,19 +546,47 @@ const derivedRelationship = computed(() => deriveRelationshipLabel(form.family_r
 /* 称谓随「关系类型 + 性别」自动同步到存储字段，供行传注记与打印读取 */
 watch(derivedRelationship, label => { form.parent_relationship = label }, { immediate: true })
 
-/* 保存前校验关系类型与 bf_id/jt_id 的一致性，返回错误文案或空串 */
+/* 保存前校验关系类型与 bf_id/bf_rank/jt_id 的一致性，返回错误文案或空串 */
 const validateRelations = () => {
   const rel = form.family_relationship || ''
+  if (!rel && form.bf_id) {
+    return '已填写本生父，但关系类型为空；请选择「出继为嗣」或「出养」。'
+  }
+  if (!rel && form.jt_id) {
+    return '已填写兼祧对象，但关系类型为空；请选择「兼祧」。'
+  }
+  if (form.bf_rank && !form.bf_id) {
+    return '已填写本生父房排行，但未填本生父；请先选择本生父。'
+  }
   if (!rel) return ''
+
   const needsBioFather = (rel === '出继为嗣' || rel === '出养')
   if (needsBioFather && !form.bf_id) {
-    return `「${rel}」需填写本生父（出继者生父）；若只是本房亲子，请清空关系类型。`
+    return `「${rel}」需填写本生父（出继/出养者生父）；若只是本房亲子，请清空关系类型。`
+  }
+  if (form.bf_rank && parseRank(form.bf_rank) == null) {
+    return '本生父房排行须填「长子/次子/三子」等可识别格式，留空则行传只写「子某某」。'
+  }
+  if (rel === '兼祧' && form.gender !== 'M') {
+    return '「兼祧」为男丁兼承两房之制，性别须为男。'
   }
   if (rel === '兼祧' && !form.jt_id) {
     return '「兼祧」需选择兼祧对象（被兼祧之伯/叔）。'
   }
   if (form.bf_id && !needsBioFather) {
     return `已填写本生父，但关系类型为「${rel}」；请选择「出继为嗣」或「出养」。`
+  }
+  if (form.jt_id && rel !== '兼祧') {
+    return `已填写兼祧对象，但关系类型为「${rel}」；请选择「兼祧」。`
+  }
+  if (form.bf_id && form.bf_id === form.father_id) {
+    return '本生父不能与谱面父亲（嗣父/养父）为同一人；请检查父子关系或改选本生父。'
+  }
+  if (form.bf_id && form.jt_id && form.bf_id === form.jt_id) {
+    return '本生父与兼祧对象不能为同一人。'
+  }
+  if (form.jt_id && form.jt_id === form.father_id) {
+    return '兼祧对象不能与谱面父亲为同一人。'
   }
   return ''
 }
@@ -638,10 +724,26 @@ const handlePhotoChange = async (event) => {
     return
   }
 
-  // 检查照片目录是否已设置
+  // 没有 photos 文件夹时提示创建；已存在则直接保存，不打扰
   if (!GenealogyDB.hasPhotosDirectory()) {
-    ElMessage.error('请先设置照片存储目录。请重新打开数据库文件并选择照片目录。')
-    return
+    if (!GenealogyDB.hasDbDirectory()) {
+      ElMessage.warning('请先把族谱保存到文件夹，再添加照片')
+      return
+    }
+    try {
+      await ElMessageBox.confirm(
+        '当前族谱文件夹下还没有 photos 文件夹，是否创建并保存照片？',
+        '创建照片文件夹',
+        { type: 'info', confirmButtonText: '创建并保存', cancelButtonText: '取消' }
+      )
+      const created = await GenealogyDB.createPhotosDirectory()
+      if (!created) {
+        ElMessage.error('创建 photos 文件夹失败')
+        return
+      }
+    } catch (e) {
+      return
+    }
   }
 
   try {
@@ -823,6 +925,7 @@ watch(() => props.person, async (newPerson) => {
       mother_id: motherId,
       mother_name: motherName,
       bf_id: newPerson.bf_id || '',
+      bf_rank: newPerson.bf_rank || '',
       jt_id: newPerson.jt_id || '',
       // 第 4 条：两字段合并——关系类型归一化，称谓由系统推导（见 derivedRelationship 的 watch）
       parent_relationship: '',
@@ -933,12 +1036,25 @@ const handleSave = async () => {
             ElMessage.info(`排行按同性别实际人数调整为「${r.appliedRank}」`)
           }
         }
+        // 本生父房排行占位随出继信息变化：重算新旧本生父房，纠正/还原在房兄弟排行
+        const oldBfId = props.person.bf_id || ''
+        const oldBfRank = props.person.bf_rank || ''
+        const newBfId = cleanData.bf_id || ''
+        const newBfRank = cleanData.bf_rank || ''
+        if (newBfId && (newBfId !== oldBfId || newBfRank !== oldBfRank)) {
+          GenealogyDB.recalcRanksByParent(newBfId)
+        }
+        if (oldBfId && oldBfId !== newBfId) {
+          GenealogyDB.recalcRanksByParent(oldBfId)
+        }
         // 实时保存到数据库
         await GenealogyDB.saveFile()
       } else {
         // 新增
         const newId = GenealogyDB.addPerson(cleanData)
         cleanData.id = newId
+        // 新增出继者：本生父房需按 bf_rank 占位重算
+        if (cleanData.bf_id) GenealogyDB.recalcRanksByParent(cleanData.bf_id)
         // 实时保存到数据库
         await GenealogyDB.saveFile()
       }
@@ -978,8 +1094,10 @@ const handleDelete = async () => {
       }
     )
     
-    // 执行删除操作
+    // 执行删除操作（先留本生父，删后重算该房占位）
+    const deletedBfId = props.person.bf_id || ''
     GenealogyDB.deletePerson(props.person.id)
+    if (deletedBfId) GenealogyDB.recalcRanksByParent(deletedBfId)
     // 实时保存到数据库
     try {
       await GenealogyDB.saveFile()
@@ -1233,6 +1351,68 @@ const addChildToMother = async (childId) => {
   color: var(--color-neutral-800);
 }
 
+/* 身份卡：照片在左、字段在右，两段高度对齐；窄屏回退纵向堆叠 */
+.identity-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  align-items: flex-start;
+}
+
+.identity-photo {
+  flex: 0 0 147px;
+}
+
+/* basis 必须为 0：若用固定 240px，flex-wrap 会按 147+16+240 判断放不下而整块换行，
+ * 导致照片右侧留空。0  basis 保证先同行，再由 grow 填满剩余宽度。 */
+.identity-fields {
+  flex: 1 1 0;
+  min-width: 140px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.identity-inline-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  align-items: flex-end;
+}
+
+.identity-inline-row .el-form-item {
+  margin-bottom: 0;
+}
+
+.identity-inline-under {
+  gap: var(--space-5);
+  margin-top: var(--space-2);
+}
+
+.identity-inline-under .el-form-item {
+  flex: 0 0 auto;
+}
+
+.generation-field .el-input-number {
+  width: 104px;
+}
+
+.label-with-help {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.help-icon {
+  font-size: var(--text-sm);
+  color: var(--color-neutral-400);
+  cursor: help;
+}
+
+.field-rule {
+  color: var(--color-neutral-600);
+}
+
 .photo-upload-area {
   display: flex;
   flex-direction: column;
@@ -1416,20 +1596,35 @@ const addChildToMother = async (childId) => {
   width: 100%;
 }
 
-.zibei-paihing-row {
+.zibei-paihang-row {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: var(--space-2);
+  align-items: center;
 }
 
-.zibei-paihing-row .el-select,
-.zibei-paihing-row .el-input {
-  flex: 1;
-  min-width: 120px;
+/* 输入框常驻，三角只在框内作为下拉入口；不再用「点开才出现输入框」的 select */
+.zibei-paihang-row .preset-input {
+  flex: 1 1 0;
+  min-width: 0;
 }
 
-.zibei-paihing-row .el-button {
-  flex-shrink: 0;
+.preset-trigger {
+  /* Element Plus 把输入框后缀区设为 pointer-events:none，三角必须显式恢复点击 */
+  pointer-events: auto;
+  cursor: pointer;
+  font-size: var(--text-sm);
+  color: var(--color-neutral-400);
+  padding: 0 2px;
+}
+
+.preset-trigger:hover {
+  color: var(--color-primary);
+}
+
+.zibei-manage-btn {
+  flex: 0 0 auto;
+  white-space: nowrap;
 }
 
 .geocode-btn {

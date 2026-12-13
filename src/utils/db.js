@@ -31,6 +31,7 @@ function runCreateTables(target) {
       father_id TEXT,
       mother_id TEXT,
       bf_id TEXT,
+      bf_rank TEXT,
       jt_id TEXT,
       parent_relationship TEXT,
       family_relationship TEXT,
@@ -622,9 +623,9 @@ export const GenealogyDB = {
         const insPerson = db.prepare(`
           INSERT INTO persons (id, name, hui, gender, generation, birth_date, death_date, life_status, age_at_death,
             burial_place, tomb_address, tomb_lng, tomb_lat, zibei, zi, hao, 排行, father_id, mother_id,
-            bf_id, jt_id, parent_relationship, family_relationship, occupation, official_title, education,
+            bf_id, bf_rank, jt_id, parent_relationship, family_relationship, occupation, official_title, education,
             achievements, evaluation, bio, photo_path, shang, created_at, updated_at)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         `)
         const fieldRefs = []
         for (const { old, newId } of addedRecords) {
@@ -637,7 +638,7 @@ export const GenealogyDB = {
             old.tomb_lng != null ? +old.tomb_lng : null,
             old.tomb_lat != null ? +old.tomb_lat : null,
             old.zibei || null, old.zi || null, old.hao || null, old['排行'] || null,
-            null, null, null, null,
+            null, null, null, old.bf_rank || null, null,
             old.parent_relationship || null, old.family_relationship || null,
             old.occupation || null, old.official_title || null, old.education || null,
             old.achievements || null, old.evaluation || null, old.bio || null,
@@ -823,7 +824,8 @@ export const GenealogyDB = {
           }
         }
 
-        /* 8. 排行重算：目标与导入分支内的父节点 */
+        /* 8. 排行重算：目标、导入分支内的父节点，以及出继者的本生父房
+         * （本生父房需按 bf_rank 占位，纠正出继导致的在房兄弟排行顺延） */
         const parents = new Set([targetPersonId])
         for (const r of addedRecords) {
           const s = db.prepare('SELECT parent_id FROM parent_child WHERE child_id = ?')
@@ -833,6 +835,8 @@ export const GenealogyDB = {
             if (newIds.has(pid)) parents.add(pid)
           }
           s.free()
+          const bf = r.old.bf_id ? idMap.get(String(r.old.bf_id)) : null
+          if (bf) parents.add(String(bf))
         }
         for (const pid of parents) this.recalcRanksByParent(pid)
 
@@ -854,26 +858,31 @@ export const GenealogyDB = {
     }
   },
 
-  // 打开本地文件
-  async openFile() {    if (!window.showOpenFilePicker) {
+  // 打开本地文件：externalHandle 由「选文件夹」流程提供；不传则退回选文件（兼容旧调用）
+  async openFile(externalHandle) {
+    if (!window.showOpenFilePicker && !externalHandle) {
       alert('您的浏览器不支持直接打开本地文件，请使用 Chrome 或 Edge 浏览器（版本 86+）')
       return false
     }
 
     try {
-      ;[fileHandle] = await window.showOpenFilePicker({
-        types: [
-          {
-            description: 'SQLite Database',
-            accept: {
-              'application/x-sqlite3': ['.db', '.sqlite']
+      let handle = externalHandle
+      if (!handle) {
+        ;[handle] = await window.showOpenFilePicker({
+          types: [
+            {
+              description: 'SQLite Database',
+              accept: {
+                'application/x-sqlite3': ['.db', '.sqlite']
+              }
             }
-          }
-        ],
-        multiple: false
-      })
+          ],
+          multiple: false
+        })
+      }
+      fileHandle = handle
 
-      const file = await fileHandle.getFile()
+      const file = await handle.getFile()
       const buffer = await file.arrayBuffer()
 
       const SQL = await initSqlJs({ locateFile: file => wasmUrl })
@@ -881,15 +890,17 @@ export const GenealogyDB = {
 
       // 确保新表存在（旧数据库迁移）
       this.ensureTables()
-      // 确保所有必需列存在（旧库自动补列，含 bf_id/jt_id）
+      // 确保所有必需列存在（旧库自动补列，含 bf_id/bf_rank/jt_id）
       this.ensureTableColumns()
       // 唯一父/母清洗（修复历史双挂：同一人多条母亲/父亲关系只保留一条）
       this.normalizeUniqueParents()
 
-      // 本地库来源标记（照片目录句柄重置）
+      // 本地库来源标记：若句柄由外部传入（选文件夹流程），目录句柄由上层设置，此处不清除
       dbSource = 'local'
-      photosDirHandle = null
-      dbDirectoryHandle = null
+      if (!externalHandle) {
+        photosDirHandle = null
+        dbDirectoryHandle = null
+      }
 
       console.log('成功加载本地数据库')
       return true
@@ -987,16 +998,40 @@ export const GenealogyDB = {
     return true
   },
 
-  // 设置目录句柄（由 App.vue 调用）
+  // 设置族谱文件夹句柄（由打开/新建流程调用）
+  // 只"检测"同级 photos 是否存在，不自动创建 —— 是否创建交给上层按场景决定
+  // 返回 true 表示 photos 已存在
   async setDirectoryHandle(dirHandle) {
     dbDirectoryHandle = dirHandle
-    
-    // 同时设置 photosDirHandle
     try {
-      photosDirHandle = await dirHandle.getDirectoryHandle('photos', { create: true })
+      photosDirHandle = await dirHandle.getDirectoryHandle('photos', { create: false })
+      return true
     } catch (e) {
-      console.error('获取 photos 目录失败:', e)
       photosDirHandle = null
+      return false
+    }
+  },
+
+  // 重新探测同级 photos 是否存在（创建后刷新句柄用），只读不创建
+  async hasPhotosFolder() {
+    if (!dbDirectoryHandle) return false
+    try {
+      photosDirHandle = await dbDirectoryHandle.getDirectoryHandle('photos', { create: false })
+      return true
+    } catch (e) {
+      photosDirHandle = null
+      return false
+    }
+  },
+
+  // 库中有照片记录的人数（打开库时据此判断是否需要提示 photos 缺失）
+  getPhotoRecordCount() {
+    if (!db) return 0
+    try {
+      const r = db.exec("SELECT COUNT(*) FROM persons WHERE photo_path IS NOT NULL AND TRIM(photo_path) != ''")
+      return r.length && r[0].values.length ? +r[0].values[0][0] || 0 : 0
+    } catch (e) {
+      return 0
     }
   },
 
@@ -1030,28 +1065,41 @@ export const GenealogyDB = {
     }
   },
 
-  // 另存为
+  // 另存为：选择族谱文件夹，在其中创建/覆盖 .db（目录句柄与照片保持同级）
   async saveAsFile() {
-    if (!window.showSaveFilePicker) {
-      alert('您的浏览器不支持此功能')
+    if (!window.showDirectoryPicker) {
+      alert('您的浏览器不支持目录选择功能，请使用 Chrome 或 Edge 浏览器')
       return false
     }
-
     try {
-      fileHandle = await window.showSaveFilePicker({
-        types: [
-          {
-            description: 'SQLite Database',
-            accept: {
-              'application/x-sqlite3': ['.db']
-            }
-          }
-        ],
-        suggestedName: 'genealogy.db'
-      })
-      
-      return this.saveFile()
+      const dirHandle = await window.showDirectoryPicker()
+      return await this.saveToFolder(dirHandle, 'genealogy.db')
     } catch (e) {
+      return false
+    }
+  },
+
+  // 在指定文件夹内创建/写入数据库文件，并绑定该文件夹为照片根目录
+  async saveToFolder(dirHandle, fileName = 'genealogy.db') {
+    if (!db) {
+      alert('没有可保存的数据')
+      return false
+    }
+    if (dbSource === 'online') {
+      alert('当前展示的是在线库（只读）。请新建本地族谱后再保存。')
+      return false
+    }
+    try {
+      fileHandle = await dirHandle.getFileHandle(fileName, { create: true })
+      await this.setDirectoryHandle(dirHandle)
+      const writable = await fileHandle.createWritable()
+      const data = db.export()
+      await writable.write(data)
+      await writable.close()
+      return true
+    } catch (err) {
+      console.error('保存失败:', err)
+      alert('保存失败，请确保您对该文件夹有写入权限')
       return false
     }
   },
@@ -1111,6 +1159,7 @@ export const GenealogyDB = {
         { name: 'photo_path', sql: 'ALTER TABLE persons ADD COLUMN photo_path TEXT' },
         { name: 'shang', sql: 'ALTER TABLE persons ADD COLUMN shang INTEGER DEFAULT 0' },
         { name: 'bf_id', sql: 'ALTER TABLE persons ADD COLUMN bf_id TEXT' },
+        { name: 'bf_rank', sql: 'ALTER TABLE persons ADD COLUMN bf_rank TEXT' },
         { name: 'jt_id', sql: 'ALTER TABLE persons ADD COLUMN jt_id TEXT' }
       ]
 
@@ -1171,8 +1220,8 @@ export const GenealogyDB = {
     const now = new Date().toISOString()
 
     db.run(`
-      INSERT INTO persons (id, name, hui, gender, generation, birth_date, death_date, life_status, age_at_death, burial_place, tomb_address, tomb_lng, tomb_lat, zibei, zi, hao, 排行, father_id, mother_id, bf_id, jt_id, parent_relationship, family_relationship, occupation, official_title, education, achievements, evaluation, bio, photo_path, shang, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO persons (id, name, hui, gender, generation, birth_date, death_date, life_status, age_at_death, burial_place, tomb_address, tomb_lng, tomb_lat, zibei, zi, hao, 排行, father_id, mother_id, bf_id, bf_rank, jt_id, parent_relationship, family_relationship, occupation, official_title, education, achievements, evaluation, bio, photo_path, shang, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `, [
       id,
       person.name || null,
@@ -1194,6 +1243,7 @@ export const GenealogyDB = {
       person.father_id || null,
       person.mother_id || null,
       person.bf_id || null,
+      person.bf_rank || null,
       person.jt_id || null,
       person.parent_relationship || null,
       person.family_relationship || null,
@@ -1221,7 +1271,7 @@ export const GenealogyDB = {
 
     db.run(`
       UPDATE persons
-      SET name = ?, hui = ?, gender = ?, generation = ?, birth_date = ?, death_date = ?, life_status = ?, age_at_death = ?, burial_place = ?, tomb_address = ?, tomb_lng = ?, tomb_lat = ?, zibei = ?, zi = ?, hao = ?, 排行 = ?, father_id = ?, mother_id = ?, bf_id = ?, jt_id = ?, parent_relationship = ?, family_relationship = ?, occupation = ?, official_title = ?, education = ?, achievements = ?, evaluation = ?, bio = ?, photo_path = ?, shang = ?, updated_at = ?
+      SET name = ?, hui = ?, gender = ?, generation = ?, birth_date = ?, death_date = ?, life_status = ?, age_at_death = ?, burial_place = ?, tomb_address = ?, tomb_lng = ?, tomb_lat = ?, zibei = ?, zi = ?, hao = ?, 排行 = ?, father_id = ?, mother_id = ?, bf_id = ?, bf_rank = ?, jt_id = ?, parent_relationship = ?, family_relationship = ?, occupation = ?, official_title = ?, education = ?, achievements = ?, evaluation = ?, bio = ?, photo_path = ?, shang = ?, updated_at = ?
       WHERE id = ?
     `, [
       person.name || null,
@@ -1243,6 +1293,7 @@ export const GenealogyDB = {
       person.father_id || null,
       person.mother_id || null,
       person.bf_id || null,
+      person.bf_rank || null,
       person.jt_id || null,
       person.parent_relationship || null,
       person.family_relationship || null,
@@ -1569,20 +1620,43 @@ export const GenealogyDB = {
 
   /* 按当前混排树顺序，分性别重算同父全部子女排行，写回 persons.排行。
    * 男丁在儿子中 1..N → 长子/次子/三子…；女儿在女儿中 1..N → 长女/次女/三女…
-   * 出继者按当前父节点口径计算（persons.排行 单字段的固有局限）。 */
+   *
+   * 出继/出养占位：本生父房重算时，出继出去的儿子虽不在本房树上，仍按 bf_rank 占一个男丁序号，
+   * 使留在房的兄弟顺延——例：三子中次子出继，在房的长子、三子应算长子、三子，
+   * 若不算占位会被压成长子、次子，与本生父行传「次子某某出继」冲突（同一房两个次子）。
+   * 占位只用于「本生父房」的重算；嗣父房按树上实际子女重算，不受影响。 */
   recalcRanksByParent(parentId) {
     if (!parentId) return
     try {
       const children = fetchChildren(parentId)
+      /* 出继/出养到此父名下的子女：bf_id 指向本父，但谱面父亲是嗣父/养父（不在本房树上）。
+       * 取本生父房排行 bf_rank 作占位号；无 bf_rank 或无法解析则不占（安全降级）。 */
+      const occupied = { M: new Set(), F: new Set() }
+      const inHouseIds = new Set(children.map(c => c.child_id))
+      const outStmt = db.prepare('SELECT id, bf_rank, gender FROM persons WHERE bf_id = ?')
+      outStmt.bind([parentId])
+      const outRows = []
+      while (outStmt.step()) outRows.push(outStmt.getAsObject())
+      outStmt.free()
+      outRows.forEach(o => {
+        if (inHouseIds.has(o.id)) return  // 已在本房树上（含异常双挂），按在房处理，不重复占号
+        if (resolveFatherId(o.id) === parentId) return  // 谱面仍在本房，不重复占
+        const n = parseRank(o.bf_rank)
+        if (n == null) return
+        const g = o.gender === 'F' ? 'F' : 'M'
+        if (!occupied[g].has(n)) occupied[g].add(n)
+      })
+
+      /* 依次分配：遇到被出继者占的序号就跳过，其余按树序递增 */
       let maleRank = 0, femaleRank = 0
       children.forEach(c => {
-        if (c.gender === 'F') {
-          femaleRank++
-          writeRank(c.child_id, rankLabel(femaleRank, 'F'))
-        } else {
-          maleRank++
-          writeRank(c.child_id, rankLabel(maleRank, 'M'))
-        }
+        const isF = c.gender === 'F'
+        let r = (isF ? femaleRank : maleRank) + 1
+        const used = isF ? occupied.F : occupied.M
+        while (used.has(r)) r++
+        writeRank(c.child_id, rankLabel(r, isF ? 'F' : 'M'))
+        if (isF) femaleRank = r
+        else maleRank = r
       })
     } catch (error) {
       console.error('重算排行失败:', error)
@@ -1866,6 +1940,7 @@ export const GenealogyDB = {
       father_id: person.father_id,
       mother_id: person.mother_id,
       bf_id: person.bf_id,
+      bf_rank: person.bf_rank,
       jt_id: person.jt_id,
       parent_relationship: person.parent_relationship,
       family_relationship: person.family_relationship,

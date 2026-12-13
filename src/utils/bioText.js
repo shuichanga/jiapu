@@ -4,8 +4,9 @@
  *
  *   起首：男丁「公讳hui，字zi，号hao。」（hui 缺则省略公讳段）；
  *         女眷借父谱名/名讳定位「某公讳某之女」，父不可考用本人谱名。
- *   正文：少时←学历，及长←职业/官职，生平←成就/评价/事迹；空字段连同连接词整段跳过。
- *   末段：生X，卒Y，葬Z。 生卒葬并入末尾。
+ *   正文：优先取 bio（履历简介文本域，编写人自由组织措辞，换行归一为句号）；
+ *         bio 为空才回退旧字段：少时←学历，及长←职业/官职，生平←成就/评价/事迹。
+ *   末段：生X，卒Y，葬于Z。 生卒葬并入末尾。
  *   殇者不撰传文。
  *
  * 引擎行传 = bioText 纯文本（bridge.js esc 转义），\n 会被折叠，故换行归一为断句、已有句号不重复。
@@ -102,18 +103,25 @@ export function buildBioText(p, father = null) {
   if (hao) headParts.push(`号${hao}`)
   if (headParts.length) clauses.push(endSentence(headParts.join("，")))
 
-  /* ② 履历正文：时序词 + 原话，空字段连同连接词整段跳过 */
-  const edu = norm(p.education)
-  const occ = norm(p.occupation)
-  const off = norm(p.official_title)
-  const ach = norm(p.achievements)
-  const eva = norm(p.evaluation)
-  const bio = norm(p.bio)
-  if (edu) clauses.push(endSentence(`少时${edu}`))
-  const career = [occ, off].filter(Boolean)
-  if (career.length) clauses.push(endSentence(`及长${career.join("，")}`))
-  const later = [ach, eva, bio].filter(Boolean)
-  if (later.length) clauses.push(endSentence(`生平${later.join("，")}`))
+  /* ② 履历正文：编写人以 bio 一段文本自由撰写（换行归一为句号），编写人自己组织措辞；
+   * bio 为空时才回退旧字段（学历/职业/官职/成就/评价）按少时/及长/生平拼接，兼容存量库。 */
+  const bio = String(p.bio == null ? "" : p.bio)
+    .split("\n").map(s => s.replace(/[ \t]+/g, " ").trim()).filter(Boolean)
+    .map(endSentence).join("")
+  if (bio) {
+    clauses.push(endSentence(bio))
+  } else {
+    const edu = norm(p.education)
+    const occ = norm(p.occupation)
+    const off = norm(p.official_title)
+    const ach = norm(p.achievements)
+    const eva = norm(p.evaluation)
+    if (edu) clauses.push(endSentence(`少时${edu}`))
+    const career = [occ, off].filter(Boolean)
+    if (career.length) clauses.push(endSentence(`及长${career.join("，")}`))
+    const later = [ach, eva].filter(Boolean)
+    if (later.length) clauses.push(endSentence(`生平${later.join("，")}`))
+  }
 
   /* ③ 生卒葬并入（各字段独立跳过）
    * 葬地：表单实际填的是 tomb_address（墓地地址），旧库另有 burial_place 列；
@@ -124,7 +132,7 @@ export function buildBioText(p, father = null) {
   const life = []
   if (born) life.push(`生${born}`)
   if (died) life.push(`卒${died}`)
-  if (burial) life.push(`葬${burial}`)
+  if (burial) life.push(`葬于${burial}`)
   if (life.length) clauses.push(endSentence(life.join("，")))
 
   return clauses.join("")

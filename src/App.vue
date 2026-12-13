@@ -76,43 +76,12 @@
       </div>
     </el-footer>
   </el-container>
-
-  <!-- 全局照片目录设置对话框 -->
-  <el-dialog
-    v-model="photosDirDialogVisible"
-    title="设置照片存储目录"
-    width="420px"
-    :close-on-click-modal="false"
-    :show-close="false"
-    :close-on-press-escape="false"
-    class="photos-dir-dialog"
-  >
-    <div class="dialog-content">
-      <el-icon class="dialog-icon" :size="48" color="#508674"><FolderOpened /></el-icon>
-      <p class="dialog-text">
-        请选择数据库文件所在的文件夹以设置照片存储路径。
-      </p>
-      <p class="dialog-tip">
-        照片将保存在该文件夹下的 <strong>photos</strong> 子文件夹中，<br>
-        如果没有该文件夹，系统将自动创建。
-      </p>
-    </div>
-    <template #footer>
-      <div class="dialog-footer">
-        <el-button @click="handleSkipPhotosDir">跳过</el-button>
-        <el-button type="primary" @click="handleSelectPhotosDir" :loading="selectingDir">
-          选择目录
-        </el-button>
-      </div>
-    </template>
-  </el-dialog>
 </template>
 
 <script setup>
-import { computed, provide, ref, watch, onMounted } from 'vue'
+import { computed, provide, ref, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { FolderOpened } from '@element-plus/icons-vue'
 import { useStore } from './utils/store'
 import { GenealogyDB } from './utils/db'
 import { siteConfig, loadSiteConfig, applySeo, isPrivate, env, siteFavicon } from './utils/siteConfig'
@@ -167,70 +136,6 @@ loadSiteConfig().then(async () => {
 
 // 提供全局状态管理（state/actions 已在上方 openLogin 处解构）
 provide('store', { state, actions })
-
-// 照片目录设置对话框
-const photosDirDialogVisible = ref(false)
-const selectingDir = ref(false)
-
-// 监听数据库加载状态，加载成功后提示设置照片目录（在线库只读模式不需要）
-watch(() => state.dbLoaded, (newVal) => {
-  if (newVal && !GenealogyDB.hasPhotosDirectory() && GenealogyDB.getDbSource() !== 'online') {
-    // 数据库已加载，但照片目录未设置，显示对话框
-    photosDirDialogVisible.value = true
-  }
-})
-
-// 跳过设置照片目录
-const handleSkipPhotosDir = () => {
-  photosDirDialogVisible.value = false
-  ElMessage.info('未设置照片目录，照片功能将不可用')
-}
-
-// 选择照片目录
-const handleSelectPhotosDir = async () => {
-  if (!window.showDirectoryPicker) {
-    ElMessage.error('您的浏览器不支持目录选择功能')
-    return
-  }
-
-  selectingDir.value = true
-  try {
-    // 打开目录选择器
-    const dirHandle = await window.showDirectoryPicker()
-    
-    // 检测是否已存在 photos 文件夹
-    let photosExists = false
-    try {
-      await dirHandle.getDirectoryHandle('photos', { create: false })
-      photosExists = true
-    } catch (e) {
-      photosExists = false
-    }
-
-    // 设置数据库目录句柄（同时会设置 photosDirHandle）
-    await GenealogyDB.setDirectoryHandle(dirHandle)
-
-    if (!photosExists) {
-      // 自动创建 photos 文件夹
-      const created = await GenealogyDB.createPhotosDirectory()
-      if (!created) {
-        ElMessage.error('创建照片目录失败')
-        selectingDir.value = false
-        return
-      }
-    }
-    
-    photosDirDialogVisible.value = false
-    ElMessage.success('照片目录设置成功，照片功能已启用')
-  } catch (err) {
-    if (err.name !== 'AbortError') {
-      console.error('设置照片目录失败:', err)
-      ElMessage.error('设置照片目录失败: ' + err.message)
-    }
-  } finally {
-    selectingDir.value = false
-  }
-}
 </script>
 
 <style scoped>
@@ -445,48 +350,6 @@ const handleSelectPhotosDir = async () => {
   border-top: 1px solid #3d4a3d;
   font-size: 14px;
   color: #a0a8a0;
-}
-
-/* 照片目录设置对话框样式 */
-:deep(.photos-dir-dialog .el-dialog__body) {
-  padding-top: 10px;
-  padding-bottom: 10px;
-}
-
-.dialog-content {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  text-align: center;
-  gap: 16px;
-}
-
-.dialog-icon {
-  margin-bottom: 8px;
-}
-
-.dialog-text {
-  font-size: 16px;
-  color: #303133;
-  margin: 0;
-  line-height: 1.5;
-}
-
-.dialog-tip {
-  font-size: 14px;
-  color: #606266;
-  margin: 0;
-  line-height: 1.6;
-}
-
-.dialog-tip strong {
-  color: #508674;
-}
-
-.dialog-footer {
-  display: flex;
-  justify-content: flex-end;
-  gap: 12px;
 }
 
 /* 窄屏顶栏：logo 与登录区固定，菜单区横向滚动，避免 7 项挤成一团 */

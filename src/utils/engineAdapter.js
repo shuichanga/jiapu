@@ -4,18 +4,19 @@
  *   - zi 由 fu（father_id）单一真相源反推，长幼序取 parent_child.sort_order（回退出生日期/排行/姓名）
  *   - label：男丁「父名+长/次子」（兄弟中论排行，回退长幼序）、女儿「长女/次女/三女」（女儿中论排行）、
  *     无父男丁「始祖」、配偶「配/继配」（marriage_type 继配优先，回退 marriage_order）
- *   - 出继/兼祧：fu=嗣父（father_id），bf=本生父（bf_id），jt=兼祧对象（jt_id），自动生成注记
+ *   - 出继/出养/兼祧：fu=嗣父或养父（father_id），bf=本生父（bf_id），bf_rank=本生父房排行（按原谱填），jt=兼祧对象（jt_id），自动生成注记
  *   - 殇：persons.shang 早殇标记 → note 括注「殇」+ 传文（bioText）清空
  *   - 命名：persons.name = 谱名（谱面大字/父名引用），persons.hui = 名讳（仅行传「公讳」用）
  *   - 行传 bioText（乙·时序顺叙）：男丁「公讳hui，字zi，号hao。」起首（hui 缺则省略公讳段），
- *     女眷借父讳定位/用谱名；少时←学历、及长←职业/官职、生平←成就/评价/事迹；生卒葬并入末尾。
- *     空字段连同连接词整段跳过，换行归一为「。」以适配竖排
+ *     女眷借父讳定位/用谱名；履历正文优先取 bio（履历简介文本域，编写人自由组织措辞，换行归一为「。」），
+ *     bio 为空才回退旧字段（少时←学历、及长←职业/官职、生平←成就/评价）；生卒葬并入末尾（葬于×）。
+ *     空字段连同连接词整段跳过；起首句、生卒葬仍由独立字段生成
  *   - ORDER：DFS 根序（根按世代升序）+ 配偶随夫
  *   - 参数：includeDaughters 女儿开关；genRange/startGen·endGen 世代范围
  * ================================================================ */
 
 import { ordCN, parseRank } from './rank'
-import { buildBioText, buildBioNarrative, normalizeRelationshipType } from './bioText'
+import { buildBioText, buildBioNarrative, normalizeRelationshipType, deriveRelationshipLabel } from './bioText'
 
 /* 配偶判定（同引擎 data.js isSpouse） */
 function isSpouseLabel(label) {
@@ -181,7 +182,14 @@ export function buildEngineData({ persons = [], marriages = [], parentChild = []
     return "始祖"
   }
 
-  /* 行传注记：出继（过继给嗣父）/兼祧 自动生成 + 招赘/入赘赘婿注记 + 既有称谓字段 */
+  /* 出继/出养注记文案：出养按关系类型区分，不误写成「为嗣」；旧库无类型但有 bf_id 时按出继兜底。
+   * 嗣父/养父缺失时不留空「出养于」，退为无主名的简注。 */
+  const outNoteText = (p, fosterName) => {
+    if (normalizeRelationshipType(p) === '出养') return fosterName ? `出养于${fosterName}` : '出养'
+    return fosterName ? `出继${fosterName}为嗣` : '出继为嗣'
+  }
+
+  /* 行传注记：出继/出养（过继给嗣父、出养于养父）/兼祧 自动生成 + 招赘/入赘赘婿注记 + 既有称谓字段 */
   const noteOf = p => {
     const parts = []
     if (uxorilocalHusband.has(p.id)) {
@@ -190,19 +198,20 @@ export function buildEngineData({ persons = [], marriages = [], parentChild = []
     }
     if (p.bf_id) {
       const fu = fuIdOf(p) ? byId.get(fuIdOf(p)) : null
-      parts.push(`出继${fu ? fu.name : ""}为嗣`)
+      parts.push(outNoteText(p, fu ? fu.name : ""))
     }
     if (p.jt_id) {
       const t = byId.get(p.jt_id)
       parts.push(`兼祧${t ? t.name : ""}祀`)
     }
     /* 第 4 条：关系类型合并后，称谓（parent_relationship）由关系类型+性别推导，
-     * 与「出继××为嗣」语义重复，不再单独输出；仅当没有 bf_id 结构化注记时，
+     * 与上方出继/出养结构化注记语义重复，不再单独输出；仅当没有 bf_id 结构化注记时，
      * 才用归一化后的关系类型兜底（兼容只填了旧「出继/入继」而未填本生父的存量谱）。
      * 兼祧已在上方 jt_id 分支输出，此处跳过避免重复。 */
     if (!p.bf_id && !p.jt_id) {
       const rel = normalizeRelationshipType(p)
-      if (rel && rel !== '兼祧') parts.push(rel)
+      /* 继子女用「继子/继女」谱称，不写「继子女」这种分类标签 */
+      if (rel && rel !== '兼祧') parts.push(rel === '继子女' ? (deriveRelationshipLabel(rel, p.gender) || rel) : rel)
     }
     /* 谱例：早殇者不撰齿录传文，名下仅括注「殇」 */
     if (p.shang) parts.push("殇")
@@ -223,17 +232,20 @@ export function buildEngineData({ persons = [], marriages = [], parentChild = []
     return buildBioNarrative(p, dad, wives)
   }
 
-  /* 第 5 条：本生父行传补出继注记。
-   * 出继者画在嗣父房（fu=嗣父），其本人的 note 已有「出继××为嗣」；
-   * 但本生父房看不到这个人。传统谱法本生父行传须交代「某子出继某公为嗣」，
-   * 故在此按 bf_id 反查，把出继子以纯文本补进本生父的行传叙事段（不新增人员、不影响树）。 */
-  const adoptedOut = new Map()  // 本生父 id → ["子某某出继某某为嗣"]
+  /* 第 5 条：本生父行传补出继/出养注记。
+   * 出继/出养者画在嗣父或养父房（fu），其本人的 note 已有对应注记；
+   * 但本生父房看不到这个人。传统谱法本生父行传须交代「某子出继某公为嗣 / 出养于某公」，
+   * 故在此按 bf_id 反查，把出继/出养子以纯文本补进本生父的行传叙事段（不新增人员、不影响树）。
+   *
+   * 排行口径：persons.排行 由当前谱面父亲（嗣父/养父）重算，出生日期也常不详，二者都不能推本生父房排行。
+   * 以编谱人按原谱填写的 persons.bf_rank 为唯一依据；未填则只写「子某某」，不猜排行。 */
+  const adoptedOut = new Map()  // 本生父 id → ["子某某出继某某为嗣" / "子某某出养于某某"]
   persons.forEach(p => {
     if (!p.bf_id || !p.name) return
     const foster = fuIdOf(p) ? byId.get(fuIdOf(p)) : null
-    const rank = parseRank(p.排行)
-    const who = rank != null ? `${ordCN(rank - 1)}子${p.name}` : `子${p.name}`
-    const text = `${who}出继${foster ? foster.name : ""}为嗣`
+    const r = parseRank(p.bf_rank)
+    const who = r != null ? `${ordCN(r - 1)}子${p.name}` : `子${p.name}`
+    const text = `${who}${outNoteText(p, foster ? foster.name : "")}`
     if (!adoptedOut.has(p.bf_id)) adoptedOut.set(p.bf_id, [])
     adoptedOut.get(p.bf_id).push(text)
   })

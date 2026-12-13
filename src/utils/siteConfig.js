@@ -11,7 +11,8 @@ import { reactive, ref } from 'vue'
  *     2) 扁平点键  { "copy.siteName": "…", "assets.bg": "…" }
  *     3) 维格云记录 { data: { records: [ { fields: { 键, 值 } } ] } }——键值对行（键列=copy.siteName 等），
  *        或宽表（列名直接用点键）；也兼容顶层 { records: [...] }
- *   - 公版零配置：无 CONFIG_URL / DB_ONLINE_URL 时全默认文案、SITE_MODE=public
+ *   - 公版零配置：SITE_MODE=public 时不请求设置表格（即使 CONFIG_URL 误配也不发、不告警），
+ *     全默认文案；私版（private）才按 CONFIG_URL 拉取并逐键覆盖
  * ================================================================ */
 
 const ENV_KEYS = ['SITE_MODE', 'API_BASE', 'DB_ONLINE_URL', 'CONFIG_URL']
@@ -302,7 +303,9 @@ let loadPromise = null
 export function loadSiteConfig() {
   if (loadPromise) return loadPromise
   loadPromise = (async () => {
-    if (!env.configUrl) return siteConfig   // 公版零配置：直接默认文案
+    /* 公版零配置：不请求设置表格，即使 CONFIG_URL 被误配也不发请求、不打告警。
+     * 消除公版 /vika-config 500 与「设置表格拉取失败」控制台噪音；私版行为不变。 */
+    if (isPublic() || !env.configUrl) return siteConfig
     try {
       const res = await fetch(env.configUrl, { cache: 'no-cache' })
       if (!res.ok) throw new Error('HTTP ' + res.status)
