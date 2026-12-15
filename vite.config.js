@@ -98,6 +98,23 @@ export default defineConfig(({ mode }) => {
     plugins: [
       vue(),
       {
+        /* 社交分享卡片图（og:image）：爬虫不执行 JS，须构建期写死。
+         * 公私版分别构建（VITE_SITE_MODE 区分），因此按 SITE_MODE 注入各自的绝对 URL：
+         * 私版 rao → beijing.webp，公版 zupu → beijing-2.webp。
+         * 绝对地址确保微信/搜索引擎能抓取；相对路径部分平台解析不稳定。 */
+        name: 'og-image-by-site-mode',
+        transformIndexHtml(html) {
+          const isPrivate = String(envAll.VITE_SITE_MODE || '').trim() === 'private'
+          const image = isPrivate
+            ? 'https://rao.shuichanga.cn/images/beijing.webp'
+            : 'https://zupu.shuichanga.cn/images/beijing-2.webp'
+          return html.replace(
+            /(<meta\s+name="description"[^>]*>)/,
+            `$1\n    <meta property="og:image" content="${image}" />`
+          )
+        }
+      },
+      {
         name: 'local-engine-dist',
         configureServer(server) {
           server.middlewares.use('/genealogy', buildServeEngineDist())
