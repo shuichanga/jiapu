@@ -73,6 +73,8 @@ const DEFAULTS = {
       subtitle: '源远流长，世代相传',
       text: '',            // 留空回退 yuanyuan.text（摘要）
       more: '',            // 留空回退 yuanyuan.more（点击「了解更多」后展开）
+      moreLinkText: '',    // 展开区末尾的可点击链接文字（留空则链接区不显示）
+      moreLinkUrl: '',     // 展开区链接地址（留空则链接区不显示，如 /rao-yuanliu.html）
       image: '',           // 留空回退 yuanyuan.bg
       quote: '',           // 留空回退默认引文
       quoteBy: '',

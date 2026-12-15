@@ -35,6 +35,9 @@
             <Transition name="fold">
               <div v-if="originExpanded" class="origin-more">
                 <p v-for="(para, i) in originMore" :key="'m' + i">{{ para }}</p>
+                <p v-if="hasMoreLink" class="origin-more-link">
+                  <a :href="moreLinkUrl" target="_blank" rel="noopener noreferrer">{{ moreLinkText }} →</a>
+                </p>
               </div>
             </Transition>
             <button v-if="hasMore" type="button" class="origin-link" @click="originExpanded = !originExpanded">
@@ -229,6 +232,10 @@ const originExpanded = ref(false)
 const originBrief = computed(() => paras(first(h.value.origin.text, siteConfig.yuanyuan.text)))
 const originMore = computed(() => paras(first(h.value.origin.more, siteConfig.yuanyuan.more)))
 const hasMore = computed(() => originMore.value.length > 0)
+/* 展开区末尾的延伸阅读链接：文字与地址都由表格配置，任一为空则不显示 */
+const moreLinkUrl = computed(() => String(h.value.origin.moreLinkUrl || '').trim())
+const moreLinkText = computed(() => String(h.value.origin.moreLinkText || '').trim() || '阅读更多')
+const hasMoreLink = computed(() => !!moreLinkUrl.value)
 const originImage = computed(() => first(h.value.origin.image, siteConfig.yuanyuan.bg))
 const DEFAULT_QUOTE = '"参天之木，必有其根；怀山之水，必有其源；人之有祖，亦犹是焉。"'
 const originQuote = computed(() => { const q = h.value.origin.quote || DEFAULT_QUOTE; return q === '-' ? '' : q })
@@ -371,6 +378,14 @@ const scrollToOrigin = () => {
   margin-bottom: var(--space-4);
 }
 .origin-more p { color: var(--color-ink-muted); }
+.origin-more-link { margin-top: var(--space-2); }
+.origin-more-link a {
+  color: #508674;
+  font-size: var(--text-sm);
+  text-decoration: none;
+  border-bottom: 1px solid currentColor;
+}
+.origin-more-link a:hover { color: #3d6a5a; }
 .fold-enter-active, .fold-leave-active { transition: opacity .25s ease, transform .25s ease; }
 .fold-enter-from, .fold-leave-to { opacity: 0; transform: translateY(-6px); }
 .origin-link {

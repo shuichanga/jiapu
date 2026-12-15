@@ -50,6 +50,8 @@
 | | `home.origin.subtitle` | 源远流长，世代相传 | 正文上方小标题 |
 | | `home.origin.text` | （空→回退 yuanyuan.text） | 默认可见的摘要段落，换行分段 |
 | | `home.origin.more` | （空→回退 yuanyuan.more） | 「了解更多」展开的追加段落 |
+| | `home.origin.moreLinkText` | （空） | 展开段末尾可点击链接的文字；留空则链接区不显示（文字留空时默认显示「阅读更多」） |
+| | `home.origin.moreLinkUrl` | （空） | 展开段末尾链接地址，如 `/rao-yuanliu.html`；留空则链接区不显示 |
 | | `home.origin.image` | （空→回退 yuanyuan.bg） | 右侧配图地址 |
 | | `home.origin.quote` | （空→内置引文） | 底部引文；填 `-` 隐藏引文区 |
 | | `home.origin.quoteBy` | （空→内置出处） | 引文出处 |
@@ -168,6 +170,8 @@
 | home.origin.title | 饶姓源流 |
 | home.origin.text | 饶姓得姓悠久，源出姬姓，以邑为氏…… |
 | home.origin.more | 我族自先祖迁徙以来，重视教育传承…… |
+| home.origin.moreLinkText | 阅读《饶氏源流考》全文 |
+| home.origin.moreLinkUrl | /rao-yuanliu.html |
 | home.origin.quote | 参天之木，必有其根；怀山之水，必有其源。 |
 | home.origin.quoteBy | —— 族谱序 |
 | home.origin.linkText | 了解更多 |
@@ -187,5 +191,6 @@
 ## 五、折叠与空值规则
 
 - `home.origin.text` = 摘要，`home.origin.more` = 展开段；两者都空时回退 `yuanyuan.text/more`；展开段为空则「了解更多」按钮不出现。
+- 展开段末尾的延伸阅读链接由 `home.origin.moreLinkText`（文字）与 `home.origin.moreLinkUrl`（地址，如 `/rao-yuanliu.html`）控制：地址留空则不显示；只填地址、文字留空时显示「阅读更多」。链接只在展开后出现，新标签页打开。
 - `home.origin.quote` 填 `-` 隐藏引文区。
 - 任何字段填空字符串或留空行 = 跳过该键，用默认值；不会显示空白卡片。
