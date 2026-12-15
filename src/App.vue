@@ -83,9 +83,9 @@ import { computed, provide, ref, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { useStore } from './utils/store'
-import { GenealogyDB } from './utils/db'
-import { siteConfig, loadSiteConfig, applySeo, isPrivate, env, siteFavicon } from './utils/siteConfig'
-import { authState, logout, refreshMe } from './utils/auth'
+import { siteConfig, loadSiteConfig, applySeo, isPrivate, siteFavicon } from './utils/siteConfig'
+import { authState, logout, refreshMe, hasViewPerm } from './utils/auth'
+import { ensureOnlineDbData } from './utils/onlineDb'
 import LoginDialog from './components/LoginDialog.vue'
 
 const route = useRoute()
@@ -97,8 +97,19 @@ const aboutLines = computed(() => String(siteConfig.copy.about || '').split(/\r?
 /* 顶栏头像：有真实头像显示图片，否则取用户名首字 */
 const avatarChar = computed(() => (authState.username || '客').charAt(0))
 
-/* 会话恢复：有 token 时同步一次最新权限 */
+/* 会话恢复：有 token 时同步一次最新权限（权限以服务端为准） */
 onMounted(() => { if (authState.token) refreshMe().catch(() => {}) })
+
+/* 私版在线库加载：仅登录且具查看权时拉取；未登录/无权限的公开访客不发请求、不打扰。
+ * 具体加载收敛在 ensureOnlineDbData（路由守卫进入数据页时也会调用，带 token）。
+ * 这里在首屏提前拉取一次，让有权限用户打开首页时数据速览即为最新。 */
+async function tryLoadOnlineDb() {
+  if (!isPrivate()) return
+  if (!authState.token) return
+  try { await refreshMe() } catch { /* 网络异常不再重试，进入数据页时守卫会再试 */ }
+  if (!hasViewPerm()) return
+  await ensureOnlineDbData()
+}
 
 /* 登录灯箱：原地弹出，不跳页 */
 const { state, actions } = useStore()
@@ -120,18 +131,8 @@ loadSiteConfig().then(async () => {
   const parts = [route.meta.title || '', siteConfig.copy.siteName, siteConfig.copy.subtitle].filter(Boolean)
   document.title = parts.join(' - ')
 
-  // 私版：启动拉取在线库只读展示；失败明确提示，不阻塞本地功能
-  if (isPrivate() && env.dbOnlineUrl) {
-    try {
-      await GenealogyDB.loadOnlineDb(env.dbOnlineUrl)
-      actions.setDbSource('online')
-      actions.setDbLoaded(true)
-    } catch (e) {
-      actions.setOnlineError(e?.message || String(e))
-      actions.setDbSource('none')
-      actions.setDbLoaded(false)
-    }
-  }
+  // 私版：会话校验后，有查看权才拉取在线库只读展示
+  await tryLoadOnlineDb()
 })
 
 // 提供全局状态管理（state/actions 已在上方 openLogin 处解构）

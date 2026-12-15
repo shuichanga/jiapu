@@ -4,7 +4,8 @@ import { env } from './siteConfig'
 /* ================================================================
  * 会话客户端（AUTH）：登录/注册/会话/权限，token 存 localStorage。
  *   - 后端接口：POST /api/auth/register|login|logout|consume-print、GET /api/auth/me
- *   - perm = { print, expiresAt, sync, quota, used }：
+ *   - perm = { print, expiresAt, sync, view, quota, used }：
+ *     view = 私版族谱查看权，站长后台单独授予；前端路由守卫与在线库下载均校验此位
  *     expiresAt=null 表示不限期；quota!=null 表示次数包记账（used 已用），
  *     quota 与会员并存（先扣次数），quota=null 表示从未购买次数包
  *   - plan = 最近一次开通的套餐 id（single/count/month/year/forever）
@@ -32,6 +33,7 @@ function permFromServer(perm) {
     print: Boolean(perm?.print),
     expiresAt: perm?.expiresAt || null,
     sync: Boolean(perm?.sync),
+    view: Boolean(perm?.view),
     quota: perm?.quota != null ? Number(perm.quota) : null,
     used: perm?.used != null ? Number(perm.used) : 0
   }
@@ -65,7 +67,7 @@ function clearSession() {
   authState.nickname = ''
   authState.avatar = ''
   authState.plan = null
-  authState.perm = { print: false, expiresAt: null, sync: false, quota: null, used: 0 }
+  authState.perm = { print: false, expiresAt: null, sync: false, view: false, quota: null, used: 0 }
   try {
     localStorage.removeItem(TOKEN_KEY)
     localStorage.removeItem(USER_KEY)
@@ -173,6 +175,11 @@ export async function consumePrint() {
 /* perm.sync：站长（在线库发布）权限，无过期概念 */
 export function hasSyncPerm() {
   return authState.perm.sync === true
+}
+
+/* perm.view：私版族谱查看权，无过期概念；未登录或后台未授予时为 false */
+export function hasViewPerm() {
+  return Boolean(authState.token) && authState.perm.view === true
 }
 
 /* 登录回跳地址：只接受本站路径（以 / 开头且非协议写法），防开放跳转 */

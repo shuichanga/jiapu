@@ -983,8 +983,12 @@ export const GenealogyDB = {
   },
 
   // 拉取在线库 .db 并加载（私版只读展示；不设文件句柄，不阻塞本地功能）
-  async loadOnlineDb(url) {
-    const res = await fetch(url, { cache: 'no-cache' })
+  // 在线库为受限内容：需带登录 token（服务端校验 perm.view，未登录 401 / 无权限 403）
+  async loadOnlineDb(url, token = '') {
+    const headers = token ? { Authorization: 'Bearer ' + token } : {}
+    const res = await fetch(url, { cache: 'no-cache', headers })
+    if (res.status === 401) throw new Error('请先登录后再查看族谱')
+    if (res.status === 403) throw new Error('暂无族谱查看权限，请联系站长开通')
     if (!res.ok) throw new Error('在线库返回 HTTP ' + res.status)
     const buffer = await res.arrayBuffer()
     const SQL = await initSqlJs({ locateFile: file => wasmUrl })
