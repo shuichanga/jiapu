@@ -18,7 +18,7 @@ const routes = [
     path: '/management',
     name: 'Management',
     component: Management,
-    meta: { title: '人员管理' }
+    meta: { title: '族谱管理' }
   },
   {
     path: '/chart',

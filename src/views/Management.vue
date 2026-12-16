@@ -1,7 +1,8 @@
 <template>
   <div class="management-page">
-    <!-- 常驻并排布局：左侧族谱树（2/3）+ 右侧人员详情（1/3），详情随选中人实时更新 -->
-    <el-row :gutter="20" class="main-content" v-if="state.dbLoaded">
+    <template v-if="state.dbLoaded">
+    <!-- 子视图一：人员管理（原 16/8 布局，用 v-show 保留树实例与展开状态） -->
+    <el-row :gutter="20" class="main-content" v-show="activeSubView === 'person'">
       <el-col :span="16" class="tree-col">
         <div class="tree-wrap">
           <GenealogyTree
@@ -37,32 +38,6 @@
             </template>
           </GenealogyTree>
 
-          <!-- 族谱树下方浮动行传气泡：浮在树的上层，不占布局、不影响树滚动。
-               默认圆形「行传」；选中人员时展开，显示 PersonEditor 实时拼接的同一份行传；可点击收起。 -->
-          <Transition name="bubble">
-            <button
-              v-if="state.dbLoaded && !bioBubbleExpanded"
-              type="button"
-              class="bio-bubble-fab"
-              title="查看当前人员行传"
-              @click="openBioBubbleManually"
-            >行传</button>
-          </Transition>
-          <Transition name="bubble">
-            <aside
-              v-if="state.dbLoaded && bioBubbleExpanded"
-              class="bio-bubble-panel"
-            >
-              <header class="bio-bubble-head">
-                <span class="bio-bubble-title">行传 · 实时拼接</span>
-                <button type="button" class="bio-bubble-close" aria-label="收起" @click="closeBioBubbleManually">×</button>
-              </header>
-              <div class="bio-bubble-body">
-                <p v-if="bioPreviewText" class="bio-bubble-text">{{ bioPreviewText }}</p>
-                <p v-else class="bio-bubble-empty">（选中的人员暂无行传内容）</p>
-              </div>
-            </aside>
-          </Transition>
         </div>
       </el-col>
       <el-col :span="8" class="detail-col">
@@ -75,7 +50,55 @@
         />
       </el-col>
     </el-row>
-    
+
+    <!-- 子视图二：谱首文页（v-show 保留组件实例，切换来回不丢数据） -->
+    <div class="frontmatter-view" v-show="activeSubView === 'frontmatter'">
+      <FrontMatterPanel ref="frontMatterRef" :readonly="state.readOnly" @saved="handleFrontMatterSaved" />
+    </div>
+
+    <!-- 页面级左下悬浮导航：两子视图切换 + 行传气泡入口，脱离文档流零占位。
+         挂在页面层（非树内），切到谱首文页时切换按钮仍在；行传按钮仅人员视图有意义。 -->
+    <div class="view-rail">
+      <!-- 行传按钮放最上：bottom 定位下隐藏它时，下面两个切换按钮贴底不动、不跳位 -->
+      <button
+        v-if="activeSubView === 'person'"
+        type="button"
+        class="rail-btn rail-bio"
+        title="查看当前人员行传"
+        @click="openBioBubbleManually"
+      ><span>行传</span></button>
+      <button
+        type="button"
+        class="rail-btn"
+        :class="{ active: activeSubView === 'person' }"
+        @click="activeSubView = 'person'"
+      ><span>人员</span><span>管理</span></button>
+      <button
+        type="button"
+        class="rail-btn"
+        :class="{ active: activeSubView === 'frontmatter' }"
+        @click="activeSubView = 'frontmatter'"
+      ><span>谱首</span><span>文页</span></button>
+    </div>
+
+    <!-- 行传气泡面板：从悬浮导航左下角展开，浮在内容上层、不占布局 -->
+    <Transition name="bubble">
+      <aside
+        v-if="activeSubView === 'person' && bioBubbleExpanded"
+        class="bio-bubble-panel"
+      >
+        <header class="bio-bubble-head">
+          <span class="bio-bubble-title">行传 · 实时拼接</span>
+          <button type="button" class="bio-bubble-close" aria-label="收起" @click="closeBioBubbleManually">×</button>
+        </header>
+        <div class="bio-bubble-body">
+          <p v-if="bioPreviewText" class="bio-bubble-text">{{ bioPreviewText }}</p>
+          <p v-else class="bio-bubble-empty">（选中的人员暂无行传内容）</p>
+        </div>
+      </aside>
+    </Transition>
+    </template>
+
     <el-empty v-if="!state.dbLoaded" description="请先打开或创建数据库" :image-size="200">
       <template #description>
         <p>点击"打开数据库"选择族谱文件夹加载</p>
@@ -224,6 +247,9 @@
     >
       <p v-if="importInfo" class="import-summary">
         文件 {{ importInfo.fileName }} · 共 {{ importInfo.personCount }} 人 · 第 {{ importInfo.genMin }} ~ {{ importInfo.genMax }} 代 · 顶层 {{ importInfo.roots.length }} 人 · 内嵌照片 {{ importInfo.photoCount }} 张
+        <template v-if="importInfo.bookInfoCount || importInfo.frontMatterCount">
+          <br />含族谱信息 {{ importInfo.bookInfoCount }} 项 · 谱首文页 {{ importInfo.frontMatterCount }} 篇
+        </template>
       </p>
       <el-form label-width="100px">
         <el-form-item label="插入名下">
@@ -266,6 +292,9 @@
       </el-checkbox>
       <p class="publish-meta">
         导入集的直系始祖将挂到所选人名下，配偶随 marriage 关系保留且代数与配偶一致；代数仅重算新导入分支，已有人员不变。
+      </p>
+      <p class="publish-meta">
+        族谱信息（书名、作者、堂号等）以当前库为准，仅补齐当前库留空的字段；谱首文页按「类型 + 标题」去重追加，标题相同者保留当前库。
       </p>
       <template #footer>
         <el-button @click="importDialogVisible = false">取消</el-button>
@@ -326,6 +355,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { FolderOpened, Download, Plus, Calendar } from '@element-plus/icons-vue'
 import GenealogyTree from '../components/GenealogyTree.vue'
 import PersonEditor from '../components/PersonEditor.vue'
+import FrontMatterPanel from './FrontMatterPanel.vue'
 import { GenealogyDB } from '../utils/db'
 import {
   getLastFolder,
@@ -341,6 +371,16 @@ import { authState, hasSyncPerm, refreshMe } from '../utils/auth'
 const { state, actions } = inject('store')
 const treeRef = ref(null)
 const treeDataVersion = ref(0)
+
+/* 族谱管理子视图：人员管理 / 谱首文页（组件内切换，树实例保留不销毁） */
+const activeSubView = ref('person')
+const frontMatterRef = ref(null)
+/* 切到谱首文页时刷新一次，保证看到数据库最新文页 */
+watch(activeSubView, v => {
+  if (v === 'frontmatter' && frontMatterRef.value) frontMatterRef.value.load()
+})
+/* 文页保存后无需动树，保留钩子以便将来联动排版页 */
+function handleFrontMatterSaved() {}
 
 // 统一刷新树并触发依赖树内容的计算属性（如「添加始祖」禁用态）
 const refreshTree = (options) => {
@@ -946,8 +986,12 @@ const handleImportConfirm = async () => {
     if (treeRef.value) refreshTree()
     const target = GenealogyDB.getPerson(importTargetId.value)
     if (target) actions.setSelectedPerson(target)
+    const extras = []
+    if (result.bookInfoFilled) extras.push(`补齐族谱信息 ${result.bookInfoFilled} 项`)
+    if (result.frontMattersAdded) extras.push(`追加文页 ${result.frontMattersAdded} 篇`)
     ElMessage.success(
       `合并完成：新增 ${result.added} 人，跳过 ${result.skipped} 人，代数 ${result.genRange[0]} ~ ${result.genRange[1]}`
+      + (extras.length ? `；${extras.join('，')}` : '')
     )
   } catch (e) {
     ElMessage.error('合并失败：' + (e?.message || '未知错误'))
@@ -1167,6 +1211,7 @@ const ganZhiToSolar = (ganZhiStr) => {
   max-width: 1400px;
   margin: 0 auto;
   width: 100%;
+  position: relative; /* 左下悬浮导航与行传面板的定位上下文 */
 }
 
 .publish-meta {
@@ -1229,13 +1274,72 @@ const ganZhiToSolar = (ganZhiStr) => {
   flex-wrap: wrap;
 }
 
+/* 页面级左下悬浮导航：脱离文档流，不占树谱任何空间；两子视图共用，切换不消失 */
+.view-rail {
+  position: absolute;
+  left: var(--space-4);
+  bottom: var(--space-4);
+  z-index: 21;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.rail-btn {
+  /* 三按钮统一正方形白底卡片（参考 bilibili 侧栏），两字一行竖排 */
+  box-sizing: border-box;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0;
+  border: 1px solid var(--color-neutral-200);
+  border-radius: 8px;
+  background: var(--color-surface-solid);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+  font-size: var(--text-xs);
+  line-height: 1.2;
+  color: var(--color-neutral-600);
+  cursor: pointer;
+  transition: background 0.18s, color 0.18s, border-color 0.18s;
+}
+
+.rail-btn:hover {
+  border-color: var(--color-primary);
+  color: var(--color-primary);
+}
+
+.rail-btn.active {
+  background: var(--color-primary);
+  border-color: var(--color-primary);
+  color: #fff;
+}
+
+.rail-bio {
+  color: var(--color-primary);
+  border-color: var(--color-primary);
+}
+
+/* 谱首文页子视图：占满剩余高度 */
+.frontmatter-view {
+  flex: 1;
+  min-height: 0;
+  padding: var(--space-3) var(--space-4);
+  box-sizing: border-box;
+}
+
 /* 常驻并排：左树（2/3）右详情（1/3）。
  * 上下留白由外层统一控制（两栏组件自身 margin 归零），保证顶部对齐、底部等高且留出呼吸距离。 */
 .main-content {
   flex: 1;
   min-height: 0;
   margin: 0 !important; /* 抵消 el-row 负 gutter，避免页面横向溢出 */
-  padding: var(--space-3) var(--space-4) var(--space-4);
+  /* 左右各减 10px 抵消 el-col 的 gutter 内边距，使树/详情卡片与导航栏内容（16px）对齐 */
+  padding: var(--space-3) calc(var(--space-4) - 10px) var(--space-4);
   box-sizing: border-box;
 }
 
@@ -1253,50 +1357,45 @@ const ganZhiToSolar = (ganZhiStr) => {
 .tree-wrap {
   flex: 1;
   min-height: 0;
-  position: relative; /* 浮动行传气泡的定位上下文 */
+  position: relative; /* 树内浮层定位上下文（行传气泡已移至页面级 view-rail） */
 }
 
-/* 族谱树下方浮动行传气泡：默认圆形，选中人员展开为面板，浮在树上、不占布局 */
-.bio-bubble-fab {
-  position: absolute;
-  right: var(--space-4);
-  bottom: var(--space-4);
-  z-index: 20;
-  width: 56px;
-  height: 56px;
-  border-radius: 50%;
-  border: 1px solid var(--color-primary);
-  background: var(--color-primary);
-  color: #fff;
-  font-size: var(--text-sm);
-  font-weight: 600;
-  letter-spacing: 1px;
-  cursor: pointer;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.2);
-  transition: transform 0.18s ease, box-shadow 0.18s ease;
-}
-
-.bio-bubble-fab:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.26);
-}
-
+/* 行传对话气泡：挂在页面层，底部与悬浮导航对齐，宽度随内容自适应但受上限约束 */
 .bio-bubble-panel {
   position: absolute;
-  right: var(--space-4);
-  bottom: var(--space-4);
+  left: 64px; /* 悬浮导航（40px 宽 + 16px 左距 + 8px 间距）右侧 */
+  bottom: var(--space-4); /* 底部与导航底部对齐，贴底不再悬空 */
   z-index: 20;
-  width: min(420px, calc(100% - 2 * var(--space-4)));
-  max-height: min(60%, 460px);
+  width: max-content; /* 宽度随行传字数自适应 */
+  min-width: 240px;
+  max-width: min(460px, calc(100% - 84px)); /* 不超过树区宽度，长文折行后内部滚动 */
+  height: 240px; /* 固定高度，不再随内容拉长 */
   display: flex;
   flex-direction: column;
-  background: var(--color-surface-glass);
+  background: var(--color-surface-solid);
   border: 1px solid var(--color-neutral-200);
-  border-left: 3px solid var(--color-primary);
-  border-radius: 10px;
-  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.18);
-  overflow: hidden;
-  transform-origin: bottom right;
+  border-radius: 12px;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.16);
+  overflow: visible; /* 让尖角溢出可见 */
+  transform-origin: bottom left;
+}
+
+/* 对话气泡尖角：左侧小三角指向最上方的「行传」按钮（伪元素叠加描边与填充） */
+.bio-bubble-panel::before,
+.bio-bubble-panel::after {
+  content: "";
+  position: absolute;
+  right: 100%;
+  bottom: 110px; /* 对齐导航顶部行传按钮的中心高度（按钮变 40px 后下移） */
+  border-style: solid;
+  border-width: 8px 9px 8px 0;
+}
+.bio-bubble-panel::before {
+  border-color: transparent var(--color-neutral-200) transparent transparent;
+}
+.bio-bubble-panel::after {
+  border-color: transparent var(--color-surface-solid) transparent transparent;
+  transform: translateX(1px);
 }
 
 .bio-bubble-head {
@@ -1307,6 +1406,7 @@ const ganZhiToSolar = (ganZhiStr) => {
   padding: var(--space-2) var(--space-3);
   background: var(--color-neutral-50);
   border-bottom: 1px solid var(--color-neutral-200);
+  border-radius: 12px 12px 0 0;
   flex-shrink: 0;
 }
 
@@ -1331,6 +1431,8 @@ const ganZhiToSolar = (ganZhiStr) => {
 }
 
 .bio-bubble-body {
+  flex: 1;
+  min-height: 0; /* flex 子项允许收缩，固定高度下 overflow 才能滚动 */
   padding: var(--space-3);
   overflow-y: auto;
 }
@@ -1351,7 +1453,7 @@ const ganZhiToSolar = (ganZhiStr) => {
   color: var(--color-neutral-400);
 }
 
-/* 展开/收起动画：从小圆点放大成面板（右下角为锚点） */
+/* 展开/收起动画：从左下导航尖角处放大成对话气泡 */
 .bubble-enter-active {
   transition: opacity 0.24s ease, transform 0.24s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
@@ -1392,6 +1494,11 @@ const ganZhiToSolar = (ganZhiStr) => {
   .detail-col :deep(.person-editor) {
     overflow-y: visible;
     height: auto;
+  }
+  /* 窄屏气泡收窄，避免与悬浮导航及右边界冲突 */
+  .bio-bubble-panel {
+    left: 56px;
+    max-width: calc(100% - 72px);
   }
 }
 

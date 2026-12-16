@@ -33,6 +33,19 @@
             <el-switch v-model="includeDaughters" />
             <span class="param-label">女儿入谱</span>
           </label>
+          <label class="param-item param-switch">
+            <el-switch
+              v-model="frontSource"
+              active-value="db"
+              inactive-value="engine"
+            />
+            <span class="param-label">文页来源：{{ frontSource === 'db' ? '数据库' : '引擎' }}</span>
+          </label>
+          <p class="param-tip">
+            {{ frontSource === 'db'
+              ? '数据库模式：书名、堂号、序、凡例等在「族谱管理 → 谱首文页」录入；留空字段沿用引擎设置项手输值。'
+              : '引擎模式：书名、堂号、文页均取引擎设置栏内容，请在引擎设置面板中编辑。' }}
+          </p>
           <p class="param-meta" v-if="personCount">适配 {{ personCount }} 人</p>
         </div>
         <button v-else class="param-float-collapsed" @click="paramsOpen = true">排版数据</button>
@@ -50,7 +63,7 @@ import { ref, computed, inject, watch, onMounted, onUnmounted, nextTick } from '
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { GenealogyDB } from '../utils/db'
-import { engineDataFromDb } from '../utils/engineAdapter'
+import { engineDataFromDb, settingsFromDb } from '../utils/engineAdapter'
 import { authState, refreshMe, hasPrintPerm, consumePrint } from '../utils/auth'
 
 const { state, actions } = inject('store')
@@ -60,6 +73,8 @@ const router = useRouter()
 const startGeneration = ref(1)
 const rangeCount = ref('all')
 const includeDaughters = ref(true)
+/* 文页来源：db=数据库（唯一真相源），engine=引擎 localStorage 手输内容 */
+const frontSource = ref('db')
 const rangeOptions = [1, 2, 3, 5, 10]
 const personCount = ref(0)
 const paramsOpen = ref(true)
@@ -107,6 +122,39 @@ const notifyResizeSoon = () => {
   resizeTimer = setTimeout(notifyEngineResize, 150)
 }
 
+/* 按当前来源推送文页设置：
+ * db    → settingsFromDb(db) 组装补丁（只含 book.tang/prefaces/postfaces，深合并不动排版样式）
+ * engine → 从同源 iframe 的 localStorage 现读原文页三块灌回内存 S（只读，不写回）
+ * 两者都只改引擎内存 S，不落盘；人物数据走另一条 setData 通道，互不干扰。 */
+async function applyFrontSource(db) {
+  if (!eng || !db) return
+  if (frontSource.value === 'db') {
+    await eng.setSettings(settingsFromDb(db))
+    return
+  }
+  let patch = { prefaces: [], postfaces: [] }
+  try {
+    const win = eng.iframe?.contentWindow
+    const saved = JSON.parse(win?.localStorage?.getItem('zp-settings-v1') || '{}')
+    /* 书名与卷次 6 字段 + 封面作者：整块读回，保证切到引擎档后书名不丢 */
+    if (saved.book && typeof saved.book === 'object') {
+      const book = {}
+      for (const k of ['pu', 'spinePu', 'juan', 'fang', 'tang', 'year']) {
+        if (typeof saved.book[k] === 'string' && saved.book[k].trim()) book[k] = saved.book[k]
+      }
+      if (Object.keys(book).length) patch.book = book
+    }
+    if (saved.cover && typeof saved.cover.author === 'string' && saved.cover.author.trim()) {
+      patch.cover = { author: saved.cover.author }
+    }
+    patch.prefaces = Array.isArray(saved.prefaces) ? saved.prefaces : []
+    patch.postfaces = Array.isArray(saved.postfaces) ? saved.postfaces : []
+  } catch (e) {
+    /* 读不到就用空文页，不阻断排版 */
+  }
+  await eng.setSettings(patch)
+}
+
 async function reloadData() {
   if (!eng) return
   const db = GenealogyDB.getDb()
@@ -121,6 +169,7 @@ async function reloadData() {
     endGen
   })
   await eng.setData({ people, order, autoBio })
+  await applyFrontSource(db)
   personCount.value = order.length
   if (!order.length) ElMessage.info('当前代数范围内没有可排版的人员')
   /* 重建书页后按当前 iframe 尺寸重新适配 */
@@ -139,7 +188,7 @@ async function initEngine() {
     mountRef.value.appendChild(inner)
     eng = ZP.create({ mount: inner, src: '/genealogy/index.html', width: '100%', height: '100%' })
     await eng.ready
-    /* 谱名/卷号/堂号等族谱信息由用户在引擎自带设置面板填写（引擎自行持久化），宿主不推送 */
+    /* 文页按来源开关推送（数据库 / 引擎 localStorage），谱名/卷号等其余设置保留引擎面板自填值 */
     installPrintGate()
     await reloadData()
     /* 加载完成、布局稳定后再适配一次，并监听宿主侧尺寸变化 */
@@ -250,8 +299,14 @@ const handleOpenDb = async () => {
   }
 }
 
-/* 数据参数变化 → 重新适配并推送引擎 */
+/* 数据参数变化 → 重新适配并推送引擎
+ * 文页来源切换只推 settings（不重新 setData），人物数据与翻页位置不受影响 */
 watch([startGeneration, rangeCount, includeDaughters], () => { if (eng) reloadData() })
+watch(frontSource, () => {
+  if (!eng) return
+  const db = GenealogyDB.getDb()
+  if (db) applyFrontSource(db)
+})
 watch(() => state.dbLoaded, v => {
   if (v) nextTick(initEngine)
   else teardown()
@@ -398,6 +453,15 @@ onUnmounted(teardown)
   margin: 0;
   font-size: 12px;
   color: var(--color-neutral-400);
+}
+
+/* 文页来源说明：数据库档提示去族谱管理录入，避免用户在引擎面板白填 */
+.param-tip {
+  margin: 0;
+  max-width: 260px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--color-neutral-500);
 }
 
 /* 引擎加载失败 */

@@ -275,7 +275,7 @@ async function submitPwd() {
         <footer class="account-actions">
           <el-button v-if="!hasPrintPerm()" type="primary" @click="router.push('/pricing')">开通打印服务</el-button>
           <el-button v-else type="primary" @click="router.push('/print')">去排版打印</el-button>
-          <el-button v-if="authState.perm.sync" @click="router.push('/management')">人员管理</el-button>
+          <el-button v-if="authState.perm.sync" @click="router.push('/management')">族谱管理</el-button>
           <el-button type="danger" plain @click="handleLogout">退出登录</el-button>
         </footer>
         <p v-if="!env.apiBase" class="account-tip">当前站点未配置 API_BASE，账号信息为本地缓存，不代表服务端状态。</p>

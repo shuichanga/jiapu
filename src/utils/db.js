@@ -96,6 +96,32 @@ function runCreateTables(target) {
       created_at TEXT DEFAULT (datetime('now'))
     )
   `)
+  target.run(`
+    CREATE TABLE IF NOT EXISTS front_matters (
+      id TEXT PRIMARY KEY,
+      kind TEXT NOT NULL,
+      title TEXT,
+      author TEXT,
+      text TEXT,
+      sort_order INTEGER DEFAULT 0,
+      images TEXT,
+      created_at TEXT DEFAULT (datetime('now')),
+      updated_at TEXT DEFAULT (datetime('now'))
+    )
+  `)
+  /* 族谱信息（书名与卷次 + 封面作者）：单例表，id 固定为 1 */
+  target.run(`
+    CREATE TABLE IF NOT EXISTS book_info (
+      id INTEGER PRIMARY KEY,
+      pu TEXT,
+      spine_pu TEXT,
+      juan TEXT,
+      fang TEXT,
+      tang TEXT,
+      year TEXT,
+      cover_author TEXT
+    )
+  `)
 }
 
 /* ============ 排行双向同步辅助（模块级，复用 db 连接） ============
@@ -270,6 +296,43 @@ export const GenealogyDB = {
           created_at TEXT DEFAULT (datetime('now'))
         )
       `)
+      /* 谱首文页表（旧库迁移：init/openFile/loadOnlineDb 都会走这里） */
+      db.run(`
+        CREATE TABLE IF NOT EXISTS front_matters (
+          id TEXT PRIMARY KEY,
+          kind TEXT NOT NULL,
+          title TEXT,
+          author TEXT,
+          text TEXT,
+          sort_order INTEGER DEFAULT 0,
+          images TEXT,
+          created_at TEXT DEFAULT (datetime('now')),
+          updated_at TEXT DEFAULT (datetime('now'))
+        )
+      `)
+      /* 族谱信息表：单例，id 固定为 1 */
+      db.run(`
+        CREATE TABLE IF NOT EXISTS book_info (
+          id INTEGER PRIMARY KEY,
+          pu TEXT,
+          spine_pu TEXT,
+          juan TEXT,
+          fang TEXT,
+          tang TEXT,
+          year TEXT,
+          cover_author TEXT
+        )
+      `)
+      /* 旧库迁移：book_info 尚无行、front_matters 有 tang 时，把堂号搬过去并删旧行 */
+      const hasInfo = db.exec('SELECT 1 FROM book_info LIMIT 1').length > 0
+      if (!hasInfo) {
+        const tangRows = db.exec("SELECT text FROM front_matters WHERE kind = 'tang' ORDER BY sort_order, rowid LIMIT 1")
+        const tang = tangRows[0]?.values[0][0]
+        if (typeof tang === 'string' && tang.trim()) {
+          db.run('INSERT INTO book_info (id, tang) VALUES (1, ?)', [tang])
+          db.run("DELETE FROM front_matters WHERE kind = 'tang'")
+        }
+      }
     } catch (error) {
       console.error('确保表存在失败:', error)
     }
@@ -485,6 +548,22 @@ export const GenealogyDB = {
         photoCount = r.length ? +r[0].values[0][0] : 0
       }
 
+      /* 族谱信息 / 谱首文页统计：供导入对话框提示用户本集携带的谱级内容 */
+      let bookInfoCount = 0
+      if (tableNames.includes('book_info')) {
+        const r = incoming.exec('SELECT * FROM book_info WHERE id = 1')
+        if (r.length && r[0].values.length) {
+          const row = r[0].values[0]
+          /* 第 0 列是 id=1，不计入；统计有内容的字段（pu/spine_pu/juan/fang/tang/year/cover_author） */
+          bookInfoCount = row.slice(1).filter(v => v != null && String(v).trim() !== '').length
+        }
+      }
+      let frontMatterCount = 0
+      if (tableNames.includes('front_matters')) {
+        const r = incoming.exec('SELECT COUNT(*) FROM front_matters')
+        frontMatterCount = r.length ? +r[0].values[0][0] : 0
+      }
+
       const duplicates = []
       if (db) {
         const existing = this.getAllPersons()
@@ -518,6 +597,8 @@ export const GenealogyDB = {
         genMax: Math.max(...gens),
         roots,
         photoCount,
+        bookInfoCount,
+        frontMatterCount,
         duplicates,
         hasBranchMeta: meta.lineage.size > 0
       }
@@ -563,6 +644,10 @@ export const GenealogyDB = {
       const inMarriages = tableNames.includes('marriages') ? readAll('SELECT * FROM marriages') : []
       const inPhotos = tableNames.includes('photos') ? readAll('SELECT file_name, photo_data FROM photos') : []
       const inZibei = tableNames.includes('zibei') ? readAll('SELECT name, sort_order FROM zibei') : []
+      const inBookInfo = tableNames.includes('book_info') ? readAll('SELECT * FROM book_info WHERE id = 1') : []
+      const inFrontMatters = tableNames.includes('front_matters')
+        ? readAll('SELECT kind, title, author, text, images, sort_order FROM front_matters ORDER BY sort_order, rowid')
+        : []
       const meta = readBranchMeta(incoming)
       const inIds = new Set(inPersons.map(p => String(p.id)))
 
@@ -729,6 +814,61 @@ export const GenealogyDB = {
         }
         insZibei.free()
 
+        /* 4b. 族谱信息：当前库有值的字段保留，留空的用导入集补齐（主谱优先） */
+        let bookInfoFilled = 0
+        if (inBookInfo.length) {
+          db.run('INSERT OR IGNORE INTO book_info (id) VALUES (1)')
+          const src = inBookInfo[0]
+          const cols = ['pu', 'spine_pu', 'juan', 'fang', 'tang', 'year', 'cover_author']
+          const filled = {}
+          for (const c of cols) {
+            const inVal = String(src[c] == null ? '' : src[c]).trim()
+            if (!inVal) continue
+            const curStmt = db.prepare(`SELECT ${c} FROM book_info WHERE id = 1`)
+            let curVal = ''
+            if (curStmt.step()) curVal = String(curStmt.get()[0] || '')
+            curStmt.free()
+            if (!curVal.trim()) filled[c] = inVal
+          }
+          const keys = Object.keys(filled)
+          if (keys.length) {
+            db.run(`UPDATE book_info SET ${keys.map(c => `${c} = ?`).join(', ')} WHERE id = 1`,
+              keys.map(c => filled[c]))
+            bookInfoFilled = keys.length
+          }
+        }
+
+        /* 4c. 谱首文页：按「类型 + 标题」去重追加，撞车的保留当前库，新条目接在末尾 */
+        let frontMattersAdded = 0
+        if (inFrontMatters.length) {
+          const existStmt = db.prepare('SELECT kind, title FROM front_matters')
+          const existKeys = new Set()
+          while (existStmt.step()) {
+            const r = existStmt.getAsObject()
+            existKeys.add(`${r.kind}\u0000${String(r.title || '')}`)
+          }
+          existStmt.free()
+          const ordStmt = db.prepare('SELECT MAX(sort_order) AS m FROM front_matters')
+          let maxOrder = 0
+          if (ordStmt.step()) maxOrder = +ordStmt.get()[0] || 0
+          ordStmt.free()
+          const insFm = db.prepare(
+            `INSERT INTO front_matters (id, kind, title, author, text, sort_order, images, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          )
+          for (const f of inFrontMatters) {
+            const key = `${f.kind}\u0000${String(f.title || '')}`
+            if (existKeys.has(key)) continue
+            const id = uuidv4()
+            const at = new Date().toISOString()
+            insFm.run([id, f.kind, f.title || null, f.author || null, f.text || null,
+              ++maxOrder, f.images || null, at, at])
+            existKeys.add(key)
+            frontMattersAdded++
+          }
+          insFm.free()
+        }
+
         /* 5. 父/母字段双轨回填：优先取实际写入的 parent_child */
         for (const ref of fieldRefs) {
           const s = db.prepare('SELECT parent_id, relation_type FROM parent_child WHERE child_id = ?')
@@ -847,7 +987,9 @@ export const GenealogyDB = {
           skipped,
           rootsAttached: roots.length,
           genRange: [Number.isFinite(minGen) ? minGen : 1, maxGen || 1],
-          warnings
+          warnings,
+          bookInfoFilled,
+          frontMattersAdded
         }
       } catch (e) {
         try { db.run('ROLLBACK') } catch (_) { /* 事务未开启时忽略 */ }
@@ -2114,6 +2256,100 @@ export const GenealogyDB = {
   // 更新字辈排序
   updateZibeiOrder(id, sortOrder) {
     db.run('UPDATE zibei SET sort_order = ? WHERE id = ?', [sortOrder, id])
+  },
+
+  // ========== 谱首文页管理 ==========
+
+  // 获取全部谱首文页（按 sort_order 排序）
+  getFrontMatters() {
+    this.ensureTableColumns()
+    const stmt = db.prepare('SELECT * FROM front_matters ORDER BY sort_order, rowid')
+    const list = []
+    while (stmt.step()) {
+      list.push(stmt.getAsObject())
+    }
+    stmt.free()
+    return list
+  },
+
+  // 新增/更新一条谱首文页（带 id 为更新，无 id 为新增）
+  saveFrontMatter(row) {
+    this.ensureTableColumns()
+    const now = new Date().toISOString()
+    if (row.id) {
+      db.run(
+        `UPDATE front_matters
+         SET kind = ?, title = ?, author = ?, text = ?, sort_order = ?, images = ?, updated_at = ?
+         WHERE id = ?`,
+        [row.kind, row.title || null, row.author || null, row.text || null,
+         row.sort_order || 0, row.images || null, now, row.id]
+      )
+      return row.id
+    }
+    const id = uuidv4()
+    const order = row.sort_order != null
+      ? row.sort_order
+      : ((db.exec('SELECT MAX(sort_order) AS m FROM front_matters')[0]?.values[0][0] || 0) + 1)
+    db.run(
+      `INSERT INTO front_matters (id, kind, title, author, text, sort_order, images, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [id, row.kind, row.title || null, row.author || null, row.text || null,
+       order, row.images || null, now, now]
+    )
+    return id
+  },
+
+  // 删除一条谱首文页
+  deleteFrontMatter(id) {
+    this.ensureTableColumns()
+    db.run('DELETE FROM front_matters WHERE id = ?', [id])
+  },
+
+  // 按传入 id 顺序重排（ids 为 front_matters.id 的有序数组）
+  reorderFrontMatter(ids) {
+    this.ensureTableColumns()
+    const stmt = db.prepare('UPDATE front_matters SET sort_order = ?, updated_at = ? WHERE id = ?')
+    const now = new Date().toISOString()
+    ids.forEach((id, i) => stmt.run([i, now, id]))
+    stmt.free()
+  },
+
+  // ========== 族谱信息（书名与卷次 + 封面作者，单例） ==========
+
+  // 获取族谱信息（无行时返回空字段对象）
+  getBookInfo() {
+    this.ensureTableColumns()
+    const blank = { id: 1, pu: '', spinePu: '', juan: '', fang: '', tang: '', year: '', coverAuthor: '' }
+    const stmt = db.prepare('SELECT * FROM book_info WHERE id = 1')
+    let row = null
+    if (stmt.step()) row = stmt.getAsObject()
+    stmt.free()
+    if (!row) return blank
+    return {
+      id: 1,
+      pu: row.pu || '',
+      spinePu: row.spine_pu || '',
+      juan: row.juan || '',
+      fang: row.fang || '',
+      tang: row.tang || '',
+      year: row.year || '',
+      coverAuthor: row.cover_author || ''
+    }
+  },
+
+  // 保存族谱信息（整行覆盖，单例 id=1）
+  saveBookInfo(info) {
+    this.ensureTableColumns()
+    db.run(
+      `INSERT INTO book_info (id, pu, spine_pu, juan, fang, tang, year, cover_author)
+       VALUES (1, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(id) DO UPDATE SET
+         pu = excluded.pu, spine_pu = excluded.spine_pu, juan = excluded.juan,
+         fang = excluded.fang, tang = excluded.tang, year = excluded.year,
+         cover_author = excluded.cover_author`,
+      [info.pu || null, info.spinePu || null, info.juan || null, info.fang || null,
+       info.tang || null, info.year || null, info.coverAuthor || null]
+    )
   }
 }
 

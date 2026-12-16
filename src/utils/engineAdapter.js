@@ -433,4 +433,70 @@ export function engineDataFromDb(db, options = {}) {
   }, options)
 }
 
-export default { buildEngineData, engineDataFromDb }
+/* ================================================================
+ * 谱首文页适配：front_matters + book_info → 引擎 setSettings 补丁
+ * 引擎 settings 白名单口径（settings.js）：
+ *   - book.{pu,spinePu,juan,fang,tang,year}  书名与卷次（6 字段）
+ *   - cover.author                           封面作者（只推这一个键，不动封面排版样式）
+ *   - prefaces[]       { k, title, author, text }，k ∈ FM_KINDS（xu/fanli/enrong/xiangzan/jiaxun/mutu）
+ *   - postfaces[]      { title, author, text }，无 k
+ * 深合并：只推非空字段——留空则保留引擎内存/引擎面板手输值；prefaces/postfaces 整份替换。
+ * 字符串统一截 200 字对齐引擎 sanitizeSettings。
+ * ================================================================ */
+const FM_KINDS_SET = new Set(['xu', 'fanli', 'enrong', 'xiangzan', 'jiaxun', 'mutu'])
+
+export function settingsFromDb(db) {
+  const patch = {}
+
+  /* --- 文页：front_matters（整份替换，空即空） --- */
+  try {
+    const stmt = db.prepare('SELECT * FROM front_matters ORDER BY sort_order, rowid')
+    const prefaces = []
+    const postfaces = []
+    while (stmt.step()) {
+      const r = stmt.getAsObject()
+      const kind = String(r.kind || '')
+      const item = {
+        title: String(r.title || '').slice(0, 120),
+        author: String(r.author || '').slice(0, 120),
+        text: String(r.text || '').slice(0, 100000)
+      }
+      if (kind === 'postface') postfaces.push(item)
+      else if (FM_KINDS_SET.has(kind)) prefaces.push({ k: kind, ...item })
+      /* tang 已迁出到 book_info，此处忽略残留旧行 */
+    }
+    stmt.free()
+    patch.prefaces = prefaces
+    patch.postfaces = postfaces
+  } catch (e) {
+    /* 旧库无 front_matters 表时不带文页键，保留引擎原值 */
+  }
+
+  /* --- 族谱信息：book_info（只推非空字段） --- */
+  try {
+    const stmt = db.prepare('SELECT * FROM book_info WHERE id = 1')
+    let info = null
+    if (stmt.step()) info = stmt.getAsObject()
+    stmt.free()
+    if (info) {
+      const book = {}
+      const map = [
+        ['pu', info.pu], ['spinePu', info.spine_pu], ['juan', info.juan],
+        ['fang', info.fang], ['tang', info.tang], ['year', info.year]
+      ]
+      for (const [key, val] of map) {
+        if (typeof val === 'string' && val.trim()) book[key] = val.slice(0, 200)
+      }
+      if (Object.keys(book).length) patch.book = book
+      if (typeof info.cover_author === 'string' && info.cover_author.trim()) {
+        patch.cover = { author: info.cover_author.slice(0, 200) }
+      }
+    }
+  } catch (e) {
+    /* 旧库无 book_info 表时不带 book/cover 键，保留引擎原值 */
+  }
+
+  return patch
+}
+
+export default { buildEngineData, engineDataFromDb, settingsFromDb }
