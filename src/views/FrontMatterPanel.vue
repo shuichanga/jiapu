@@ -78,7 +78,27 @@
                 @change="saveRow(item)"
               />
             </label>
-            <div v-if="item.kind === 'xiangzan'" class="fm-phase2">像赞配图：二期（暂不支持上传）</div>
+            <!-- 像赞配图：一人一图，重复上传替换旧图；排版只取这一张，本地文件夹 + 导出内嵌 .db 双轨 -->
+            <div v-if="item.kind === 'xiangzan'" class="fm-images">
+              <span class="fm-images-label">画像</span>
+              <div class="fm-images-list">
+                <div v-if="firstImage(item)" class="fm-image-thumb">
+                  <img :src="firstImage(item)" alt="画像预览" />
+                  <button
+                    v-if="!readonly"
+                    type="button"
+                    class="fm-image-del"
+                    title="移除画像"
+                    @click="removeImage(item)"
+                  >×</button>
+                </div>
+                <label v-if="!readonly" class="fm-image-add" :title="firstImage(item) ? '替换画像（自动压缩）' : '上传画像（自动压缩）'">
+                  <span>＋</span>
+                  <input type="file" accept="image/*" @change="onImagePicked($event, item)" />
+                </label>
+              </div>
+              <p class="fm-images-tip">每人仅用 1 张画像，重复上传会替换旧图；排版只取这一张，自动压缩并随 .db 导出保留</p>
+            </div>
           </div>
         </div>
       </template>
@@ -88,7 +108,7 @@
 
 <script setup>
 import { ref, computed, onMounted } from 'vue'
-import { ElMessageBox } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { GenealogyDB } from '../utils/db'
 
 const props = defineProps({
@@ -119,6 +139,39 @@ const bookFields = [
 const activeKind = ref('bookinfo')
 const items = ref([])
 const bookInfo = ref({ pu: '', spinePu: '', juan: '', fang: '', tang: '', year: '', coverAuthor: '' })
+/* 像赞图预览：{ [文页id]: [dataURL,...] }，从 images 字段存的相对路径异步读出 */
+const imagePreviews = ref({})
+
+function parsePaths(raw) {
+  if (!raw) return []
+  const s = String(raw).trim()
+  if (!s) return []
+  try {
+    const v = JSON.parse(s)
+    if (Array.isArray(v)) return v.filter(x => typeof x === 'string' && x)
+    if (typeof v === 'string' && v) return [v]
+  } catch (e) { /* 单路径 */ }
+  return [s]
+}
+
+async function loadImagePreviews() {
+  const result = {}
+  for (const it of items.value) {
+    if (it.kind !== 'xiangzan' || !it.images) continue
+    const paths = parsePaths(it.images)
+    if (!paths.length) continue
+    /* 单图模式：排版只取第一张，预览也只读第一张；历史遗留的多张不主动删除 */
+    try {
+      const dataUrl = await GenealogyDB.getPhoto(paths[0])
+      if (dataUrl) result[it.id] = [dataUrl]
+    } catch (e) { /* 读不到跳过 */ }
+  }
+  imagePreviews.value = result
+}
+
+function firstImage(item) {
+  return (imagePreviews.value[item.id] || [])[0] || ''
+}
 
 const counts = computed(() => {
   const m = {}
@@ -129,6 +182,7 @@ const currentItems = computed(() => items.value.filter(i => i.kind === activeKin
 const currentLabel = computed(() => (kinds.find(k => k.value === activeKind.value) || {}).label || '')
 const currentHint = computed(() => {
   if (activeKind.value === 'bookinfo') return '书名与卷次用于封面、书脊与版心；留空的字段沿用排版引擎设置项中手输的值'
+  if (activeKind.value === 'xiangzan') return '像赞按「人」录入：标题即像名、正文即赞文（回车分段）、撰者即落款；每人仅 1 张画像，排版时一人一页'
   if (activeKind.value === 'postface') return '跋为卷末后记，排版时置于正文之后'
   return '标题、撰者、正文按谱首排版；多条时以上移/下移决定先后顺序'
 })
@@ -136,6 +190,7 @@ const currentHint = computed(() => {
 function load() {
   items.value = GenealogyDB.getFrontMatters()
   bookInfo.value = GenealogyDB.getBookInfo()
+  loadImagePreviews()
 }
 
 async function saveBook() {
@@ -161,6 +216,78 @@ async function saveRow(item) {
   if (props.readonly) return
   GenealogyDB.saveFrontMatter(item)
   await persist()
+}
+
+/* 读文件 → canvas 等比压缩（长边 1400px，JPEG 0.85）→ dataURL */
+function compressImage(file, maxSide = 1400) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onerror = () => reject(new Error('读取图片失败'))
+    reader.onload = () => {
+      const img = new Image()
+      img.onerror = () => reject(new Error('图片解码失败'))
+      img.onload = () => {
+        let w = img.width, h = img.height
+        const scale = Math.min(1, maxSide / Math.max(w, h))
+        w = Math.max(1, Math.round(w * scale))
+        h = Math.max(1, Math.round(h * scale))
+        const canvas = document.createElement('canvas')
+        canvas.width = w
+        canvas.height = h
+        const ctx = canvas.getContext('2d')
+        ctx.fillStyle = '#FFFFFF'
+        ctx.fillRect(0, 0, w, h)
+        ctx.drawImage(img, 0, 0, w, h)
+        resolve(canvas.toDataURL('image/jpeg', 0.85))
+      }
+      img.src = reader.result
+    }
+    reader.readAsDataURL(file)
+  })
+}
+
+async function onImagePicked(event, item) {
+  if (props.readonly) return
+  const file = event.target.files && event.target.files[0]
+  event.target.value = ''
+  if (!file) return
+  try {
+    const dataUrl = await compressImage(file)
+    const ts = Date.now()
+    const safeId = String(item.id).replace(/[^a-zA-Z0-9_-]/g, '_')
+    const fileName = `xiangzan_${safeId}_${ts}.jpg`
+    /* 以「像赞_<文页id>」为目录名，走与人员照片相同的双轨机制 */
+    const path = await GenealogyDB.savePhoto(fileName, dataUrl, `像赞_${safeId}`)
+    /* 单图模式：新图替换旧图（含历史遗留的多张），排版也只认这一张 */
+    const oldPaths = parsePaths(item.images).filter(p => p !== path)
+    item.images = JSON.stringify([path])
+    GenealogyDB.saveFrontMatter(item)
+    for (const p of oldPaths) {
+      try { await GenealogyDB.deletePhoto(p) } catch (e) { /* 删不掉忽略 */ }
+    }
+    await persist()
+    await loadImagePreviews()
+    ElMessage.success(oldPaths.length ? '画像已替换（像赞仅用一张）' : '画像已上传')
+  } catch (e) {
+    ElMessage.error('画像上传失败：' + (e?.message || e))
+  }
+}
+
+async function removeImage(item) {
+  if (props.readonly) return
+  const paths = parsePaths(item.images)
+  if (!paths.length) return
+  try {
+    await ElMessageBox.confirm('移除这张画像？', '确认', { type: 'warning' })
+  } catch { return }
+  /* 单图模式：清空该像赞的全部画像（含历史遗留的多张） */
+  item.images = null
+  GenealogyDB.saveFrontMatter(item)
+  for (const p of paths) {
+    try { await GenealogyDB.deletePhoto(p) } catch (e) { /* 删不掉忽略 */ }
+  }
+  await persist()
+  await loadImagePreviews()
 }
 
 async function move(idx, dir) {
@@ -344,8 +471,84 @@ defineExpose({ load })
   color: var(--color-neutral-600);
 }
 
-.fm-phase2 {
+/* 像赞配图 */
+.fm-images {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.fm-images-label {
   font-size: var(--text-sm);
+  color: var(--color-neutral-600);
+}
+
+.fm-images-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: flex-start;
+}
+
+.fm-image-thumb {
+  position: relative;
+  width: 72px;
+  height: 96px;
+  border: 1px solid var(--color-neutral-200);
+  border-radius: 6px;
+  overflow: hidden;
+  background: var(--color-neutral-50);
+}
+
+.fm-image-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.fm-image-del {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 18px;
+  height: 18px;
+  line-height: 16px;
+  text-align: center;
+  border: none;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.fm-image-add {
+  width: 72px;
+  height: 96px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px dashed var(--color-neutral-300);
+  border-radius: 6px;
   color: var(--color-neutral-400);
+  font-size: 24px;
+  cursor: pointer;
+  transition: border-color 0.18s, color 0.18s;
+}
+
+.fm-image-add:hover {
+  border-color: var(--color-primary);
+  color: var(--color-primary);
+}
+
+.fm-image-add input {
+  display: none;
+}
+
+.fm-images-tip {
+  margin: 0;
+  font-size: 12px;
+  color: var(--color-neutral-400);
+  line-height: 1.6;
 }
 </style>

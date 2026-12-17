@@ -462,7 +462,11 @@ export function settingsFromDb(db) {
         text: String(r.text || '').slice(0, 100000)
       }
       if (kind === 'postface') postfaces.push(item)
-      else if (FM_KINDS_SET.has(kind)) prefaces.push({ k: kind, ...item })
+      else if (FM_KINDS_SET.has(kind)) {
+        /* 像赞：附 imgKey（文页 id，短字符串）供独立图片通道按页取图；图片本体不进 settings/localStorage */
+        if (kind === 'xiangzan' && r.id) prefaces.push({ k: kind, ...item, imgKey: String(r.id) })
+        else prefaces.push({ k: kind, ...item })
+      }
       /* tang 已迁出到 book_info，此处忽略残留旧行 */
     }
     stmt.free()
@@ -499,4 +503,39 @@ export function settingsFromDb(db) {
   return patch
 }
 
-export default { buildEngineData, engineDataFromDb, settingsFromDb }
+/* ================================================================
+ * 像赞配图适配：front_matters.images（相对路径） → 引擎 setImages 补丁
+ * 引擎图片走独立内存通道，不进 settings/localStorage（防 5MB 溢出）。
+ * 返回 { [imgKey]: dataURL }，imgKey 与 settingsFromDb 里像赞项的 imgKey（文页 id）一致。
+ * readImage(path) 由调用方注入（GenealogyDB.getPhoto，异步，文件系统优先/库内嵌回退）。
+ * ================================================================ */
+export async function imagesFromDb(db, readImage) {
+  const images = {}
+  if (!db || typeof readImage !== 'function') return { images }
+  let rows = []
+  try {
+    const stmt = db.prepare("SELECT id, kind, images FROM front_matters WHERE kind = 'xiangzan' AND images IS NOT NULL AND TRIM(images) != '' ORDER BY sort_order, rowid")
+    while (stmt.step()) rows.push(stmt.getAsObject())
+    stmt.free()
+  } catch (e) {
+    return { images }
+  }
+  for (const r of rows) {
+    let paths = []
+    try {
+      const v = JSON.parse(String(r.images || '[]'))
+      paths = Array.isArray(v) ? v.filter(x => typeof x === 'string' && x) : [String(r.images)]
+    } catch (e) { paths = [String(r.images)] }
+    const urls = []
+    for (const p of paths) {
+      try {
+        const dataUrl = await readImage(p)
+        if (dataUrl) urls.push(String(dataUrl))
+      } catch (e) { /* 单张读不到跳过 */ }
+    }
+    if (urls.length) images[String(r.id)] = urls
+  }
+  return { images }
+}
+
+export default { buildEngineData, engineDataFromDb, settingsFromDb, imagesFromDb }

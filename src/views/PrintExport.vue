@@ -43,8 +43,8 @@
           </label>
           <p class="param-tip">
             {{ frontSource === 'db'
-              ? '数据库模式：书名、堂号、序、凡例等在「族谱管理 → 谱首文页」录入；留空字段沿用引擎设置项手输值。'
-              : '引擎模式：书名、堂号、文页均取引擎设置栏内容，请在引擎设置面板中编辑。' }}
+              ? '数据库模式：书名、堂号、序、凡例及像赞画像在「族谱管理 → 谱首文页」录入；留空字段沿用引擎设置项手输值。'
+              : '引擎模式：书名、堂号、文页与像赞画像均取引擎设置栏内容，请在引擎设置面板中编辑。' }}
           </p>
           <p class="param-meta" v-if="personCount">适配 {{ personCount }} 人</p>
         </div>
@@ -63,7 +63,7 @@ import { ref, computed, inject, watch, onMounted, onUnmounted, nextTick } from '
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { GenealogyDB } from '../utils/db'
-import { engineDataFromDb, settingsFromDb } from '../utils/engineAdapter'
+import { engineDataFromDb, settingsFromDb, imagesFromDb } from '../utils/engineAdapter'
 import { authState, refreshMe, hasPrintPerm, consumePrint } from '../utils/auth'
 
 const { state, actions } = inject('store')
@@ -122,14 +122,19 @@ const notifyResizeSoon = () => {
   resizeTimer = setTimeout(notifyEngineResize, 150)
 }
 
-/* 按当前来源推送文页设置：
- * db    → settingsFromDb(db) 组装补丁（只含 book.tang/prefaces/postfaces，深合并不动排版样式）
- * engine → 从同源 iframe 的 localStorage 现读原文页三块灌回内存 S（只读，不写回）
- * 两者都只改引擎内存 S，不落盘；人物数据走另一条 setData 通道，互不干扰。 */
+/* 按当前来源推送文页与配图：
+ * db    → settingsFromDb(db) 组装补丁 + setImages(imagesFromDb) 推送像赞图（图片走独立内存通道，不进 localStorage）
+ * engine → 从同源 iframe 的 localStorage 现读原文页三块灌回内存 S，再 loadImages() 读引擎 IndexedDB 的图
+ * 两者都只改引擎内存，不落 localStorage；人物数据走另一条 setData 通道，互不干扰。 */
 async function applyFrontSource(db) {
   if (!eng || !db) return
   if (frontSource.value === 'db') {
     await eng.setSettings(settingsFromDb(db))
+    /* 像赞图：从 .db 读相对路径 → getPhoto 读 dataURL → 独立通道推引擎内存 */
+    try {
+      const imagePatch = await imagesFromDb(db, path => GenealogyDB.getPhoto(path))
+      if (eng.setImages) await eng.setImages(imagePatch.images)
+    } catch (e) { /* 图片加载失败不阻断排版 */ }
     return
   }
   let patch = { prefaces: [], postfaces: [] }
@@ -153,6 +158,8 @@ async function applyFrontSource(db) {
     /* 读不到就用空文页，不阻断排版 */
   }
   await eng.setSettings(patch)
+  /* 引擎档：读引擎自身 IndexedDB 里面板上传的像赞图 */
+  try { if (eng.loadImages) await eng.loadImages() } catch (e) { /* 无图库不阻断 */ }
 }
 
 async function reloadData() {

@@ -260,6 +260,38 @@ function writeRank(personId, rankText) {
   ])
 }
 
+/* 解析 front_matters.images 字段 → 相对路径数组。
+ * 兼容三种历史形态：JSON 数组字符串 / 单路径字符串 / 空 */
+function parseFmImagePaths(raw) {
+  if (!raw) return []
+  const s = String(raw).trim()
+  if (!s) return []
+  try {
+    const v = JSON.parse(s)
+    if (Array.isArray(v)) return v.filter(x => typeof x === 'string' && x).map(String)
+    if (typeof v === 'string' && v) return [v]
+  } catch (e) { /* 非 JSON：当作单路径 */ }
+  return [s]
+}
+
+/* 导出库时把谱首文页（像赞）引用的图片内嵌到 out 库的 photos 表。
+ * 与人员照片共用 photos 表，file_name = 文页 images 里存的相对路径，私版/在线库无照片目录也能显示。 */
+async function embedFmPhotos(out, reader) {
+  let rows = []
+  try { rows = out.exec("SELECT images FROM front_matters WHERE images IS NOT NULL AND TRIM(images) != ''") } catch (e) { return }
+  if (!rows.length) return
+  const ins = out.prepare('INSERT INTO photos (file_name, photo_data) VALUES (?,?)')
+  for (const r of rows[0].values) {
+    for (const path of parseFmImagePaths(r[0])) {
+      try {
+        const dataUrl = await reader(path)
+        if (dataUrl) ins.run([path, String(dataUrl)])
+      } catch (e) { /* 读不到的图跳过 */ }
+    }
+  }
+  ins.free()
+}
+
 export const GenealogyDB = {
   // 初始化数据库引擎
   async init() {
@@ -374,6 +406,8 @@ export const GenealogyDB = {
       }
       ins.free()
     }
+    /* 像赞配图内嵌：文页 images 引用的图片随库带走 */
+    await embedFmPhotos(out, reader)
 
     const cnt = out.exec('SELECT COUNT(*) FROM persons')
     const maxGen = out.exec('SELECT MAX(generation) FROM persons')
@@ -462,6 +496,8 @@ export const GenealogyDB = {
         }
         ins.free()
       }
+      /* 像赞配图内嵌 */
+      await embedFmPhotos(out, reader)
 
       /* 分支标记：root 为挂接点，lineage 为不可当作配偶挂接的直系人员 */
       out.run('CREATE TABLE IF NOT EXISTS branch_meta (kind TEXT NOT NULL, person_id TEXT NOT NULL)')
@@ -838,8 +874,10 @@ export const GenealogyDB = {
           }
         }
 
-        /* 4c. 谱首文页：按「类型 + 标题」去重追加，撞车的保留当前库，新条目接在末尾 */
+        /* 4c. 谱首文页：按「类型 + 标题」去重追加，撞车的保留当前库，新条目接在末尾。
+         * 像赞配图：新增文页 images 引用的图片，从导入集 photos 表（base64 内嵌）写回当前库，供私版/无目录环境显示。 */
         let frontMattersAdded = 0
+        let fmPhotosAdded = 0
         if (inFrontMatters.length) {
           const existStmt = db.prepare('SELECT kind, title FROM front_matters')
           const existKeys = new Set()
@@ -863,6 +901,13 @@ export const GenealogyDB = {
             const at = new Date().toISOString()
             insFm.run([id, f.kind, f.title || null, f.author || null, f.text || null,
               ++maxOrder, f.images || null, at, at])
+            /* 像赞配图：images 里的相对路径 → 从导入集 photos 取 base64 写回当前库 */
+            for (const p of parseFmImagePaths(f.images)) {
+              if (!photoPaths.has(p)) continue
+              const dup = db.prepare('SELECT id FROM photos WHERE file_name = ? LIMIT 1')
+              dup.bind([p]); const exists = dup.step(); dup.free()
+              if (!exists) { db.run('INSERT INTO photos (file_name, photo_data) VALUES (?, ?)', [p, photoPaths.get(p)]); fmPhotosAdded++ }
+            }
             existKeys.add(key)
             frontMattersAdded++
           }
@@ -989,7 +1034,8 @@ export const GenealogyDB = {
           genRange: [Number.isFinite(minGen) ? minGen : 1, maxGen || 1],
           warnings,
           bookInfoFilled,
-          frontMattersAdded
+          frontMattersAdded,
+          fmPhotosAdded
         }
       } catch (e) {
         try { db.run('ROLLBACK') } catch (_) { /* 事务未开启时忽略 */ }
