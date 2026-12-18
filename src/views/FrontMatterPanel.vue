@@ -29,7 +29,17 @@
         >新增</el-button>
       </div>
 
-      <p class="fm-hint">{{ currentHint }}</p>
+      <p class="fm-hint">
+        {{ currentHint }}
+        <el-button
+          v-if="activeKind === 'xiangzan'"
+          link
+          type="primary"
+          size="small"
+          class="fm-hint-demo"
+          @click="showDemo = true"
+        >效果示意</el-button>
+      </p>
 
       <!-- 族谱信息：书籍元数据单例表单，7 项固定字段 -->
       <div v-if="activeKind === 'bookinfo'" class="fm-bookinfo">
@@ -97,12 +107,31 @@
                   <input type="file" accept="image/*" @change="onImagePicked($event, item)" />
                 </label>
               </div>
-              <p class="fm-images-tip">每人仅用 1 张画像，重复上传会替换旧图；排版只取这一张，自动压缩并随 .db 导出保留</p>
+              <p class="fm-images-tip">每人仅 1 张画像，重复上传会替换旧图。画像按 3:4 竖幅双线框填充，建议上传 3:4（如 1050×1400）竖幅照，比例不符会按居中裁切；自动压缩并随 .db 导出保留</p>
             </div>
           </div>
         </div>
       </template>
     </section>
+
+    <!-- 像赞效果示意：静态效果图，非实时预览；点击图片可放大、滚轮缩放 -->
+    <el-dialog v-model="showDemo" title="像赞页排版效果示意" width="640px" align-center>
+      <div class="fm-demo">
+        <el-image
+          src="/images/xiangzan-demo.png"
+          :preview-src-list="['/images/xiangzan-demo.png']"
+          fit="contain"
+          class="fm-demo-image"
+          preview-teleported
+        >
+          <template #placeholder><div class="fm-demo-loading">加载中…</div></template>
+        </el-image>
+        <p class="fm-demo-note">
+          示意图（非实时预览，点击图片可放大、滚轮缩放）：标题横排在上，画像置于 3:4 双线框内填充，赞文竖排在下，落款在左下。
+          画像为占位示意；实际排版取每人第 1 张上传图。字号与版式随排版设置变化。
+        </p>
+      </div>
+    </el-dialog>
   </div>
 </template>
 
@@ -141,6 +170,8 @@ const items = ref([])
 const bookInfo = ref({ pu: '', spinePu: '', juan: '', fang: '', tang: '', year: '', coverAuthor: '' })
 /* 像赞图预览：{ [文页id]: [dataURL,...] }，从 images 字段存的相对路径异步读出 */
 const imagePreviews = ref({})
+/* 像赞效果示意弹窗开关（静态效果图，非实时预览） */
+const showDemo = ref(false)
 
 function parsePaths(raw) {
   if (!raw) return []
@@ -550,5 +581,38 @@ defineExpose({ load })
   font-size: 12px;
   color: var(--color-neutral-400);
   line-height: 1.6;
+}
+
+/* 像赞效果示意：提示行内按钮 + 弹窗预览 */
+.fm-hint-demo {
+  margin-left: 6px;
+  vertical-align: baseline;
+  font-size: var(--text-sm);
+}
+.fm-demo {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+.fm-demo-image {
+  width: min(100%, 480px);
+  height: min(70vh, 620px);
+  border: 1px solid var(--color-neutral-200);
+  border-radius: 4px;
+  cursor: zoom-in;
+  background: var(--color-neutral-100);
+}
+.fm-demo-loading {
+  width: 100%; height: 100%;
+  display: flex; align-items: center; justify-content: center;
+  color: var(--color-neutral-400); font-size: 13px;
+}
+.fm-demo-note {
+  margin: 0;
+  font-size: 12px;
+  color: var(--color-neutral-500);
+  line-height: 1.7;
+  text-align: center;
 }
 </style>
