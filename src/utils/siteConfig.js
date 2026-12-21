@@ -46,7 +46,11 @@ const DEFAULTS = {
     contactEmail: 'rao@shuichanga.cn',
     blogUrl: 'https://blog.shuichanga.cn/',
     blogLabel: "Rao's Blog",
-    about: '致力于家族文化的传承与发扬，通过数字化手段记录家族历史\n凝聚宗亲力量，让家族精神世代相传'
+    about: '致力于家族文化的传承与发扬，通过数字化手段记录家族历史\n凝聚宗亲力量，让家族精神世代相传',
+    /* 页脚：堂号匾额、两方朱印文字（+ / , / ，分隔，取前两方）与家训，均可由设置表格覆盖 */
+    footerHall: '天下族谱',
+    footerSeals: '族谱+传承',
+    footerMotto: '木本水源 · 世代相承'
   },
   assets: {
     bg: '/images/zupuBJ-1.gif'

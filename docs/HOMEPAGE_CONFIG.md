@@ -21,6 +21,9 @@
 | `copy.blogUrl` | https://blog.shuichanga.cn/ | 页脚博客链接；填 `-` 隐藏 |
 | `copy.blogLabel` | Rao's Blog | 页脚博客文字 |
 | `copy.about` | 见代码 | 页脚「关于我们」，按换行分多段 |
+| `copy.footerHall` | 天下族谱 | 页脚堂号匾额文字（如「汝南堂」）；填 `-` 隐藏 |
+| `copy.footerSeals` | 族谱+传承 | 页脚两方朱印文字，用 `+` / `,` / `，` 分隔，取前两方 |
+| `copy.footerMotto` | 木本水源 · 世代相承 | 页脚堂号匾额下的家训；填 `-` 隐藏 |
 
 ### 2. 资源与渊源 `assets.*` / `yuanyuan.*`
 

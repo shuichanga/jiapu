@@ -37,7 +37,7 @@
       </div>
     </el-header>
     
-    <el-main class="app-main" :class="{ 'no-footer': !isHomePage }">
+    <el-main class="app-main" :class="{ 'no-footer': !showFooter }">
       <!-- 数据源横幅：仅在线库加载失败时提示（不阻塞本地功能）；正常只读展示不打扰访客 -->
       <div v-if="state.onlineError" class="source-banner source-banner-error">
         在线库加载失败：{{ state.onlineError }} · 可新建本地族谱或打开本地文件
@@ -48,7 +48,14 @@
       <LoginDialog />
     </el-main>
     
-    <el-footer class="app-footer" v-if="isHomePage">
+    <el-footer class="app-footer" v-if="showFooter">
+      <div class="footer-fret footer-fret-top" aria-hidden="true"></div>
+      <div class="footer-hero">
+        <span v-if="footerSeals[0]" class="footer-seal">{{ footerSeals[0] }}</span>
+        <div class="footer-plaque">{{ hallName }}</div>
+        <span v-if="footerSeals[1]" class="footer-seal">{{ footerSeals[1] }}</span>
+      </div>
+      <p v-if="footerMotto" class="footer-motto">{{ footerMotto }}</p>
       <div class="footer-content">
         <div class="footer-column">
           <h4>快速链接</h4>
@@ -74,6 +81,7 @@
       <div class="footer-bottom">
         <p>© 2026 {{ siteConfig.copy.siteName }} · 版权所有</p>
       </div>
+      <div class="footer-fret footer-fret-bottom" aria-hidden="true"></div>
     </el-footer>
   </el-container>
 </template>
@@ -91,9 +99,15 @@ import LoginDialog from './components/LoginDialog.vue'
 const route = useRoute()
 const router = useRouter()
 const activeMenu = computed(() => route.path)
-const isHomePage = computed(() => route.path === '/')
+/* 页脚共用范围：首页与打印服务页；no-footer 判断与页脚显隐同步 */
+const showFooter = computed(() => route.path === '/' || route.path === '/pricing')
 /* 页脚「关于我们」按行拆分，内容由设置表格 copy.about 覆盖 */
 const aboutLines = computed(() => String(siteConfig.copy.about || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean))
+/* 页脚朱印：+ / , / ，分隔，取前两方；堂号、家训均可表格覆盖，填 - 隐藏 */
+const isHidden = v => String(v || '').trim() === '-'
+const footerSeals = computed(() => String(siteConfig.copy.footerSeals || '族谱+传承').split(/[+,，]/).map(s => s.trim()).filter(Boolean).slice(0, 2))
+const footerMotto = computed(() => isHidden(siteConfig.copy.footerMotto) ? '' : (siteConfig.copy.footerMotto || '木本水源 · 世代相承'))
+const hallName = computed(() => isHidden(siteConfig.copy.footerHall) ? '' : (siteConfig.copy.footerHall || '天下族谱'))
 /* 顶栏头像：有真实头像显示图片，否则取用户名首字 */
 const avatarChar = computed(() => (authState.username || '客').charAt(0))
 
@@ -309,11 +323,74 @@ provide('store', { state, actions })
 }
 
 .app-footer {
+  /* 壹的底色：米色宣纸；文字提亮到墨色阶，解决原浅灰发灰问题 */
   background: #f0ebe4;
-  color: #a0a8a0;
-  padding: 48px 16px 24px;
+  color: var(--color-ink-soft);
+  padding: 26px 24px 22px;
   font-size: 14px;
   height: auto !important;
+}
+
+/* 回纹压边：赭石色几何纹，呼应宗祠匾额的上下框 */
+.footer-fret {
+  max-width: 1200px;
+  margin: 0 auto;
+  height: 10px;
+  color: var(--color-secondary);
+  background-image: repeating-linear-gradient(90deg, currentColor 0 2px, transparent 2px 8px, currentColor 8px 10px, transparent 10px 16px);
+  background-size: 16px 10px;
+  opacity: .45;
+}
+.footer-fret-top { margin-bottom: 26px; }
+.footer-fret-bottom { margin-top: 24px; }
+
+/* 堂号匾额 + 双朱印：居中对称 */
+.footer-hero {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 28px;
+  margin-bottom: 14px;
+}
+.footer-seal {
+  width: 52px;
+  height: 52px;
+  flex: none;
+  background: #a63a2e;
+  color: #fff;
+  font-family: "Noto Serif SC", "Source Han Serif SC", "SimSun", serif;
+  font-weight: 700;
+  font-size: 18px;
+  display: grid;
+  place-items: center;
+  text-align: center;
+  line-height: 1.15;
+  /* 印章保持端正，不做旋转 */
+  border-radius: 5px;
+  box-shadow: inset 0 0 0 2px #a63a2e, inset 0 0 0 3.5px rgba(255, 255, 255, .72);
+}
+.footer-plaque {
+  display: inline-block;
+  background: linear-gradient(180deg, #365a4f, #2d3a2d);
+  border: 3px solid var(--color-secondary);
+  outline: 1px solid var(--color-secondary);
+  outline-offset: 3px;
+  color: #f0d9a0;
+  font-family: "Noto Serif SC", "Source Han Serif SC", "SimSun", serif;
+  font-weight: 600;
+  padding: 8px 30px 10px;
+  letter-spacing: .3em;
+  text-indent: .3em;
+  font-size: 26px;
+  box-shadow: 0 5px 14px rgba(0, 0, 0, .16), inset 0 0 12px rgba(196, 148, 100, .16);
+}
+.footer-motto {
+  text-align: center;
+  font-family: "Noto Serif SC", "Source Han Serif SC", "SimSun", serif;
+  font-size: 14px;
+  color: var(--color-ink-soft);
+  letter-spacing: .2em;
+  margin-bottom: 30px;
 }
 
 .footer-content {
@@ -322,19 +399,31 @@ provide('store', { state, actions })
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 32px;
-  margin-bottom: 32px;
+  margin-bottom: 28px;
 }
 
 .footer-column h4 {
-  color: #508674;
-  font-size: 18px;
+  color: var(--color-primary);
+  font-size: 17px;
   font-weight: 600;
-  margin-bottom: 16px;
+  margin-bottom: 14px;
+  position: relative;
+  padding-bottom: 8px;
+}
+.footer-column h4::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 26px;
+  height: 2px;
+  background: currentColor;
+  opacity: .55;
 }
 
 .footer-column p,
 .footer-column a {
-  color: #a0a8a0;
+  color: var(--color-ink-soft);
   font-size: 13px;
   line-height: 2;
   text-decoration: none;
@@ -342,15 +431,17 @@ provide('store', { state, actions })
 }
 
 .footer-column a:hover {
-  color: #508674;
+  color: var(--color-primary);
 }
 
 .footer-bottom {
+  max-width: 1200px;
+  margin: 0 auto;
   text-align: center;
-  padding-top: 24px;
-  border-top: 1px solid #3d4a3d;
-  font-size: 14px;
-  color: #a0a8a0;
+  padding-top: 20px;
+  border-top: 1px solid rgba(196, 148, 100, .5);
+  font-size: 13px;
+  color: var(--color-ink-muted);
 }
 
 /* 窄屏顶栏：logo 与登录区固定，菜单区横向滚动，避免 7 项挤成一团 */
@@ -398,6 +489,23 @@ provide('store', { state, actions })
 
   .footer-content {
     grid-template-columns: 1fr;
+  }
+
+  .footer-hero {
+    gap: 14px;
+  }
+  .footer-seal {
+    width: 42px;
+    height: 42px;
+    font-size: 15px;
+  }
+  .footer-plaque {
+    font-size: 20px;
+    padding: 7px 16px 8px;
+  }
+  .footer-motto {
+    letter-spacing: .1em;
+    font-size: 13px;
   }
 }
 </style>
