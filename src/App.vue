@@ -78,10 +78,10 @@
           <p v-for="(line, i) in aboutLines" :key="i">{{ line }}</p>
         </div>
       </div>
+      <div class="footer-fret footer-fret-bottom" aria-hidden="true"></div>
       <div class="footer-bottom">
         <p>© 2026 {{ siteConfig.copy.siteName }} · 版权所有</p>
       </div>
-      <div class="footer-fret footer-fret-bottom" aria-hidden="true"></div>
     </el-footer>
   </el-container>
 </template>
@@ -331,10 +331,10 @@ provide('store', { state, actions })
   height: auto !important;
 }
 
-/* 回纹压边：赭石色几何纹，呼应宗祠匾额的上下框 */
+/* 回纹压边：赭石色几何纹，呼应宗祠匾额的上下框；负 margin 抵消 app-footer 左右 padding，铺满视口宽度 */
 .footer-fret {
-  max-width: 1200px;
-  margin: 0 auto;
+  margin-left: -24px;
+  margin-right: -24px;
   height: 10px;
   color: var(--color-secondary);
   background-image: repeating-linear-gradient(90deg, currentColor 0 2px, transparent 2px 8px, currentColor 8px 10px, transparent 10px 16px);
@@ -342,7 +342,7 @@ provide('store', { state, actions })
   opacity: .45;
 }
 .footer-fret-top { margin-bottom: 26px; }
-.footer-fret-bottom { margin-top: 24px; }
+.footer-fret-bottom { margin-bottom: 18px; }
 
 /* 堂号匾额 + 双朱印：居中对称 */
 .footer-hero {
@@ -438,8 +438,6 @@ provide('store', { state, actions })
   max-width: 1200px;
   margin: 0 auto;
   text-align: center;
-  padding-top: 20px;
-  border-top: 1px solid rgba(196, 148, 100, .5);
   font-size: 13px;
   color: var(--color-ink-muted);
 }
