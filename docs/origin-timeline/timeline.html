@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><style>
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{width:900px;height:1200px;overflow:hidden}
+.stage{position:relative;width:900px;height:1200px;font-family:"Noto Serif SC","Source Han Serif SC","SimSun",serif}
+.bg{position:absolute;inset:0;width:900px;height:1200px}
+.title{position:absolute;top:24px;left:0;right:0;text-align:center;color:#2d3a2d}
+.title h1{font-size:30px;letter-spacing:8px;font-weight:600;text-shadow:0 1px 3px rgba(255,255,255,.85)}
+.title p{font-size:14px;letter-spacing:5px;color:#5a6a5a;margin-top:6px;text-shadow:0 1px 2px rgba(255,255,255,.8)}
+.title .bar{width:180px;height:2px;background:#9a6b3f;margin:10px auto 0;opacity:.75}
+.seal{
+  position:absolute;transform:translate(-50%,-50%);
+  width:60px;height:60px;background:#a5302a;color:#fff;border-radius:5px;
+  display:grid;place-items:center;font-size:24px;font-weight:900;letter-spacing:1px;
+  box-shadow:inset 0 0 0 3px #a5302a,inset 0 0 0 5px rgba(255,255,255,.92),0 3px 9px rgba(0,0,0,.25);
+}
+.label{
+  position:absolute;transform:translateY(-50%);
+  background:rgba(248,244,236,.9);border-left:3px solid #a5302a;
+  padding:6px 11px;font-size:14px;color:#2d3a2d;line-height:1.55;
+  box-shadow:0 1px 5px rgba(0,0,0,.1);white-space:nowrap;
+}
+.label .yr{color:#9a6b3f;font-weight:600;margin-right:7px}
+.label.left{
+  transform:translate(-100%,-50%);
+  border-left:none;border-right:3px solid #a5302a;
+  text-align:right;
+}
+.label.left .yr{margin-right:0;margin-left:7px}
+.foot{position:absolute;bottom:22px;left:0;right:0;text-align:center;font-size:21px;letter-spacing:9px;color:#2d3a2d;font-weight:700;text-shadow:0 1px 3px rgba(255,255,255,.98),0 0 12px rgba(255,255,255,.95),0 0 4px rgba(255,255,255,.9)}
+</style></head>
+<body>
+<div class="stage">
+  <img class="bg" src="水墨河流背景.png">
+  <div class="title">
+    <h1>尧后赐姓 · 一脉相承</h1>
+    <p>饶姓源流 · 说法一</p>
+    <div class="bar"></div>
+  </div>
+
+  <div class="seal" style="left:450px;top:230px">唐尧</div>
+  <div class="label" style="left:490px;top:230px"><span class="yr">上古</span>帝尧放勋，都平阳</div>
+
+  <div class="seal" style="left:430px;top:435px">京公</div>
+  <div class="label left" style="left:390px;top:435px"><span class="yr">前1045年</span>周武王封尧后于蓟</div>
+
+  <div class="seal" style="left:500px;top:560px">理公</div>
+  <div class="label" style="left:540px;top:560px"><span class="yr">西周</span>迁平阳，子孙以谥为姓</div>
+
+  <div class="seal" style="left:405px;top:662px">尧萱</div>
+  <div class="label left" style="left:365px;top:662px"><span class="yr">秦末</span>自平阳徙江西鄱阳</div>
+
+  <div class="seal" style="left:477px;top:830px">尧濙</div>
+  <div class="label" style="left:517px;top:830px"><span class="yr">西汉</span>加食赐姓饶，尊为始祖</div>
+
+  <div class="seal" style="left:450px;top:998px">光辅</div>
+  <div class="label left" style="left:410px;top:998px"><span class="yr">北宋1008</span>作《宗支图序》</div>
+
+  <div class="foot">一衣带水，世代相承</div>
+</div>
+</body></html>
