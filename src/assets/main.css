@@ -30,11 +30,11 @@
   --color-neutral-800: #1f2937;
   --color-neutral-900: #111827;
 
-  /* 表面透明度（全局可调）：弹窗 / 侧边栏 / 卡片统一引用这里，改一处即可整体调整。
-   * --color-surface-glass 半透明表面；--color-surface-solid 供必须遮挡内容的场景（吸附条/打印画布等）。
-   * Element Plus 的弹层与组件底色一并接入，保证原生弹窗与自定义卡片观感一致。 */
-  --color-surface-glass: rgba(255, 255, 255, 0.75);
+  /* 表面色（全局可调）：卡片/面板统一引用这里，改一处即可整体调整。
+   * --color-surface-glass 宣纸纸面；--color-surface-solid 供必须高对比遮挡的场景（吸附条/打印画布/表单控件等）。 */
+  --color-surface-glass: #fcf9f2;
   --color-surface-solid: #ffffff;
+  --color-cinnabar: #a63a2e;
   /* Element Plus 组件自身（下拉、弹层、输入框）保持不透明，避免半透明叠字影响阅读；
    * 半透明观感只用于自定义卡片/面板（引用 --color-surface-glass 处）。 */
   --el-bg-color: var(--color-surface-solid);
@@ -49,6 +49,11 @@
   --color-ink-soft: #5a6a5a;
   --color-ink-muted: #7a8a7a;
   --color-ink-faint: #4a5a4a;
+
+  /* 古籍书页色板与宣纸纤维（纯 SVG 分形噪点，无需额外图片文件） */
+  --color-paper: #fcf9f2;
+  --color-paper-ground: #e6e0d5;
+  --xuan-fiber: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.72' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)' opacity='0.2'/%3E%3C/svg%3E");
 
   /* 图表色板（统计页 ECharts 用，主题绿 + 赭石系，替代默认蓝红） */
   --chart-male: #508674;
@@ -97,7 +102,7 @@ body.el-popup-parent--hidden {
 
 body {
   font-family: -apple-system, BlinkMacSystemFont, 'Noto Serif SC', Roboto, 'Source Han Serif SC', Arial, sans-serif;
-  background: #e8f2ee;
+  background: var(--color-paper-ground);
   color: var(--color-neutral-900);
   line-height: 1.5;
 }
@@ -117,10 +122,22 @@ body {
 .section-title {
   font-size: var(--text-lg);
   font-weight: 600;
-  color: var(--color-neutral-900);
+  color: var(--color-ink);
   margin-bottom: var(--space-4);
   padding-bottom: var(--space-2);
   border-bottom: none;
+  font-family: "Noto Serif SC", "Source Han Serif SC", "SimSun", serif;
+}
+/* 朱砂点睛：标题左侧一枚小朱签，与页脚朱印呼应 */
+.section-title::before {
+  content: "";
+  display: inline-block;
+  width: 5px;
+  height: 18px;
+  margin-right: 10px;
+  background: var(--color-cinnabar);
+  border-radius: 1px;
+  vertical-align: -2px;
 }
 
 .btn-group {
@@ -167,22 +184,156 @@ body {
   color: #508674 !important;
 }
 
-/* 滚动条样式 */
+/* 滚动条样式（朱砂赭红系：低饱和朱红配宣纸槽，与朱印点睛呼应且不刺眼） */
+html { scrollbar-color: #b88476 #efe7de; }
+
 ::-webkit-scrollbar {
   width: 8px;
   height: 8px;
 }
 
 ::-webkit-scrollbar-track {
-  background: #f1f1f1;
+  background: #efe7de;
   border-radius: 4px;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #c1c1c1;
+  background: #b88476;
   border-radius: 4px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #a8a8a8;
+  background: var(--color-cinnabar);
+}
+
+::-webkit-scrollbar-button {
+  display: none;
+}
+
+/* ===== 全站古籍书页卡片：宣纸底 + 纤维 + 柔影替代硬描边 =====
+ * 与首页书页卡片共用一套语言；操作型容器（表格/表单/打印画布）在下方保留清晰白底 */
+.el-card, .plan-card, .preview-section, .noaccess-card,
+.stat-card, .chart-card, .page-container {
+  position: relative;
+  background-color: var(--color-paper);
+  background-image: var(--xuan-fiber),
+    repeating-linear-gradient(90deg, transparent 0 28px, rgba(160, 138, 108, .028) 28px 29px);
+  background-blend-mode: multiply, normal;
+  border: none;
+  border-radius: 2px;
+  box-shadow: 0 2px 4px rgba(74, 58, 38, .06), 0 14px 30px -14px rgba(74, 58, 38, .22);
+  overflow: hidden;
+}
+/* 套餐卡推荐角标需溢出卡片顶部，故不裁切 */
+.plan-card { overflow: visible; }
+.plan-card.recommended { border: 1px solid rgba(166, 58, 46, .45); }
+
+/* 顶端赭石界行 + 对角细角饰 */
+.el-card::before, .plan-card::before, .preview-section::before,
+.noaccess-card::before, .page-container::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: linear-gradient(90deg, rgba(196, 148, 100, .42), rgba(196, 148, 100, .12) 45%, transparent 80%);
+  pointer-events: none;
+}
+.el-card::after, .plan-card::after, .preview-section::after,
+.noaccess-card::after, .page-container::after {
+  content: "";
+  position: absolute;
+  inset: 10px;
+  pointer-events: none;
+  background:
+    linear-gradient(rgba(196, 148, 100, .35), rgba(196, 148, 100, .35)) top left / 14px 1px no-repeat,
+    linear-gradient(rgba(196, 148, 100, .35), rgba(196, 148, 100, .35)) top left / 1px 14px no-repeat,
+    linear-gradient(rgba(196, 148, 100, .22), rgba(196, 148, 100, .22)) bottom right / 14px 1px no-repeat,
+    linear-gradient(rgba(196, 148, 100, .22), rgba(196, 148, 100, .22)) bottom right / 1px 14px no-repeat;
+}
+.el-card__header { border-bottom: 1px solid rgba(196, 148, 100, .24) !important; padding: 14px 20px; }
+
+/* 操作型容器例外：表格/表单/画布保高对比白底与暖灰细边 */
+.el-card:has(.el-table),
+.el-card:has(.el-form),
+.el-card:has(.print-canvas),
+.el-card:has(.el-tabs) {
+  background: var(--color-surface-solid);
+  border: 1px solid #e5dfd5;
+  border-radius: 4px;
+}
+/* 例外容器不叠加书页界行与角饰 */
+.el-card:has(.el-table)::before, .el-card:has(.el-table)::after,
+.el-card:has(.el-form)::before, .el-card:has(.el-form)::after,
+.el-card:has(.print-canvas)::before, .el-card:has(.print-canvas)::after,
+.el-card:has(.el-tabs)::before, .el-card:has(.el-tabs)::after {
+  display: none;
+}
+
+/* ===== 浮层轻改：弹窗是浮在书页上的另一张宣纸，气泡深墨，控件保高对比 ===== */
+.el-dialog, .el-message-box {
+  background-color: var(--color-paper);
+  background-image: var(--xuan-fiber);
+  background-blend-mode: multiply;
+  border: 1px solid rgba(196, 148, 100, .35);
+  border-radius: 3px;
+  box-shadow: 0 10px 28px rgba(74, 58, 38, .16), 0 28px 60px -20px rgba(45, 58, 45, .32);
+}
+.el-dialog__header, .el-message-box__header {
+  border-bottom: 1px solid rgba(196, 148, 100, .22);
+  padding: 18px 22px 14px;
+}
+.el-dialog__title, .el-message-box__title {
+  font-family: "Noto Serif SC", "Source Han Serif SC", "SimSun", serif;
+  font-weight: 600;
+  color: var(--color-ink);
+}
+/* 弹窗标题前一枚朱砂小印点 */
+.el-dialog__title::before, .el-message-box__title::before {
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 9px;
+  background: var(--color-cinnabar);
+  border-radius: 1px;
+  vertical-align: 1px;
+}
+
+/* 深色气泡：墨底宣纸字，赭石细边 */
+.el-popper.is-dark, .el-tooltip__popper.is-dark {
+  background: var(--color-ink);
+  color: var(--color-paper);
+  border: 1px solid rgba(196, 148, 100, .32);
+  border-radius: 3px;
+}
+.el-popper.is-dark .el-popper__arrow::before {
+  background: var(--color-ink);
+  border-color: rgba(196, 148, 100, .32);
+}
+/* 浅色气泡 / Popover：宣纸底 + 赭石细边 */
+.el-popper.is-light, .el-popover.el-popper {
+  background: var(--color-paper);
+  border: 1px solid rgba(196, 148, 100, .35);
+  border-radius: 3px;
+}
+.el-popper.is-light .el-popper__arrow::before,
+.el-popover.el-popper .el-popper__arrow::before {
+  background: var(--color-paper);
+  border-color: rgba(196, 148, 100, .35);
+}
+
+/* 下拉与输入框：保持纯白高对比，只收圆角、换暖灰细边 */
+.el-select__wrapper, .el-input__wrapper, .el-textarea__inner {
+  border-radius: 3px;
+  box-shadow: 0 0 0 1px #e0d8cc inset;
+}
+.el-select-dropdown, .el-dropdown-menu, .el-cascader-menu {
+  background: var(--color-surface-solid);
+  border: 1px solid #e5dfd5;
+  border-radius: 3px;
+}
+.el-select-dropdown__item.is-hovering, .el-dropdown-menu__item:not(.is-disabled):hover {
+  background: rgba(196, 148, 100, .12);
 }

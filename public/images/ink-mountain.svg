@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 480" width="1920" height="480" preserveAspectRatio="xMidYMax slice">
+  <defs>
+    <linearGradient id="far" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#6f8f80" stop-opacity="0.11"/>
+      <stop offset="58%" stop-color="#8aa79a" stop-opacity="0.06"/>
+      <stop offset="100%" stop-color="#8aa79a" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="mid" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#5f8272" stop-opacity="0.16"/>
+      <stop offset="65%" stop-color="#819d90" stop-opacity="0.07"/>
+      <stop offset="100%" stop-color="#819d90" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="near" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#527565" stop-opacity="0.20"/>
+      <stop offset="70%" stop-color="#779588" stop-opacity="0.09"/>
+      <stop offset="100%" stop-color="#779588" stop-opacity="0"/>
+    </linearGradient>
+    <filter id="soft-far" x="-4%" y="-12%" width="108%" height="124%">
+      <feGaussianBlur stdDeviation="3.2"/>
+    </filter>
+    <filter id="soft" x="-4%" y="-10%" width="108%" height="120%">
+      <feGaussianBlur stdDeviation="1.8"/>
+    </filter>
+  </defs>
+
+  <!-- 远层：一条连续山脊贯穿全幅，左右峰不对称（右侧更高更远），中间低缓相连 -->
+  <g filter="url(#soft-far)">
+    <path fill="url(#far)" d="M0 236 C60 196 96 108 156 82 C214 58 244 132 302 148 C360 164 396 122 456 148 C528 178 560 232 640 246 C716 260 760 226 840 238 C920 250 960 222 1040 236 C1120 250 1160 214 1236 230 C1312 246 1344 198 1412 160 C1470 128 1512 172 1568 128 C1620 88 1656 38 1724 44 C1784 50 1824 130 1872 162 C1896 178 1910 190 1920 198 L1920 480 L0 480 Z"/>
+  </g>
+
+  <!-- 中层：与远层错位起伏，中间连绵不断 -->
+  <g filter="url(#soft)">
+    <path fill="url(#mid)" d="M0 320 C64 280 112 214 180 200 C246 186 278 244 344 256 C410 268 446 236 512 258 C580 280 618 320 700 328 C776 336 820 306 900 318 C980 330 1020 298 1096 314 C1172 330 1210 292 1282 272 C1350 252 1390 288 1456 244 C1520 202 1560 246 1624 206 C1684 168 1730 186 1788 214 C1852 244 1888 274 1920 290 L1920 480 L0 480 Z"/>
+  </g>
+
+  <!-- 近层：最清晰的一脉，同样横贯全幅、中间柔缓过渡 -->
+  <g filter="url(#soft)">
+    <path fill="url(#near)" d="M0 398 C68 362 118 304 182 310 C246 316 276 366 342 370 C408 374 444 344 510 366 C576 388 618 410 696 412 C770 414 816 390 892 402 C968 414 1014 386 1088 400 C1162 414 1206 382 1278 370 C1346 358 1384 392 1450 362 C1514 332 1554 366 1618 338 C1680 310 1728 330 1786 356 C1850 384 1888 400 1920 408 L1920 480 L0 480 Z"/>
+  </g>
+
+  <!-- 飞鸟：高处错落，左右数量与位置不对称 -->
+  <g fill="none" stroke="#5c7d6d" stroke-width="1.5" stroke-linecap="round" opacity="0.19">
+    <path d="M248 88 q8 -6 16 0 q8 -6 16 0"/>
+    <path d="M312 62 q7 -5 14 0 q7 -5 14 0"/>
+    <path d="M198 58 q6 -4 12 0 q6 -4 12 0"/>
+    <path d="M376 104 q6 -4 12 0 q6 -4 12 0"/>
+    <path d="M1490 96 q7 -5 14 0 q7 -5 14 0"/>
+    <path d="M1556 68 q8 -6 16 0 q8 -6 16 0"/>
+    <path d="M1622 48 q6 -4 12 0 q6 -4 12 0"/>
+    <path d="M1678 110 q5 -3 10 0 q5 -3 10 0"/>
+    <path d="M1442 126 q5 -3 10 0 q5 -3 10 0"/>
+  </g>
+</svg>

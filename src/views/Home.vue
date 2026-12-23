@@ -1,7 +1,7 @@
 <template>
   <div>
     <!-- Hero 区域：配置由 assets.bg / copy.slogan 驱动，保持原样 -->
-    <section class="hero-section" :style="{ backgroundImage: `url(${siteConfig.assets.bg})` }">
+    <section class="hero-section" :style="{ '--hero-bg': `url(${siteConfig.assets.bg})` }">
       <div class="hero-content">
         <h1 class="hero-title">
           <span class="title-line">传承家族记忆</span>
@@ -135,9 +135,9 @@
           <div v-for="(item, index) in galleryItems" :key="index" class="gallery-item">
             <div class="gallery-image">
               <img :src="item.url" :alt="item.title" />
-              <div class="gallery-overlay">
-                <span class="gallery-caption">{{ item.title }}</span>
-              </div>
+            </div>
+            <div class="gallery-overlay">
+              <span class="gallery-caption">{{ item.title }}</span>
             </div>
           </div>
         </div>
@@ -297,15 +297,19 @@ const scrollToOrigin = () => {
   position: relative;
   width: 100%;
   overflow: hidden;
-  background-repeat: no-repeat;
-  background-position: center center;
-  background-size: cover;
+  background: transparent;
 }
+/* Hero 背景（含白纱）在底部一段由不透明淡出至全透明，直接透出全局背景，与底色无关 */
 .hero-section::before {
   content: '';
   position: absolute;
   inset: 0;
-  background-color: rgba(255, 255, 255, 0.6);
+  background-image: linear-gradient(rgba(255, 255, 255, .6), rgba(255, 255, 255, .6)), var(--hero-bg);
+  background-repeat: no-repeat;
+  background-position: center center;
+  background-size: cover;
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 68%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 0%, #000 68%, transparent 100%);
 }
 .hero-content { position: relative; z-index: 1; }
 .hero-title {
@@ -351,6 +355,15 @@ const scrollToOrigin = () => {
   color: var(--color-ink);
   margin-bottom: var(--space-2);
   font-family: "Noto Serif SC", "Source Han Serif SC", "SimSun", serif;
+}
+/* 朱砂点睛：版块大标题下居中一枚短朱签 */
+.section-title::after {
+  content: "";
+  display: block;
+  width: 28px;
+  height: 2px;
+  margin: 12px auto 0;
+  background: var(--color-cinnabar);
 }
 .section-subtitle { font-size: var(--text-base); color: var(--color-ink-muted); }
 
@@ -406,14 +419,12 @@ const scrollToOrigin = () => {
   height: auto;
   aspect-ratio: 3/4;
   object-fit: cover;
-  border-radius: 16px;
+  border-radius: 2px;
 }
 .origin-quote {
   max-width: 1200px;
   margin: 0 auto;
   padding: var(--space-5);
-  background: #f0ebe4;
-  border-radius: 16px;
   text-align: center;
 }
 .origin-quote p {
@@ -438,12 +449,53 @@ const scrollToOrigin = () => {
   color: var(--color-ink-muted);
   line-height: 1.8;
 }
+/* ===== 古籍书页卡片：无描边、暖宣纸色 + 纤维纹 + 柔影浮起，极淡界行与角饰 ===== */
+.prose-card, .row-card, .feature-card, .action-card, .stat-card, .origin-quote {
+  position: relative;
+  background-color: var(--color-paper);
+  background-image: var(--xuan-fiber),
+    repeating-linear-gradient(90deg, transparent 0 28px, rgba(160, 138, 108, .028) 28px 29px);
+  background-blend-mode: multiply, normal;
+  border: none;
+  border-radius: 2px;
+  overflow: hidden;
+  box-shadow: 0 2px 4px rgba(74, 58, 38, .06), 0 14px 30px -14px rgba(74, 58, 38, .22);
+  transition: box-shadow .3s ease, transform .3s ease;
+}
+/* 顶端赭石界行 */
+.prose-card::before, .row-card::before, .feature-card::before,
+.action-card::before, .stat-card::before, .origin-quote::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: linear-gradient(90deg, rgba(196, 148, 100, .42), rgba(196, 148, 100, .12) 45%, transparent 80%);
+  pointer-events: none;
+}
+/* 对角细角饰（左上 + 右下） */
+.prose-card::after, .row-card::after, .feature-card::after,
+.action-card::after, .stat-card::after, .origin-quote::after {
+  content: "";
+  position: absolute;
+  inset: 10px;
+  pointer-events: none;
+  background:
+    linear-gradient(rgba(196, 148, 100, .35), rgba(196, 148, 100, .35)) top left / 14px 1px no-repeat,
+    linear-gradient(rgba(196, 148, 100, .35), rgba(196, 148, 100, .35)) top left / 1px 14px no-repeat,
+    linear-gradient(rgba(196, 148, 100, .22), rgba(196, 148, 100, .22)) bottom right / 14px 1px no-repeat,
+    linear-gradient(rgba(196, 148, 100, .22), rgba(196, 148, 100, .22)) bottom right / 1px 14px no-repeat;
+}
+/* 悬停如轻掀一页：只抬阴影与微位移，不出现边框线 */
+.row-card:hover, .feature-card:hover, .action-card:hover {
+  box-shadow: 0 4px 8px rgba(74, 58, 38, .08), 0 20px 36px -14px rgba(74, 58, 38, .28);
+  transform: translateY(-2px);
+}
+
 .prose-card {
   max-width: 960px;
   margin: 0 auto;
-  background: var(--color-surface-glass);
-  border: 1px solid #e8e4de;
-  border-radius: 16px;
   padding: var(--space-6);
 }
 .prose-intro {
@@ -469,13 +521,8 @@ const scrollToOrigin = () => {
 }
 .row-grid.compact { margin-top: var(--space-5); }
 .row-card {
-  background: var(--color-surface-glass);
-  border: 1px solid #e8e4de;
-  border-radius: 16px;
   padding: var(--space-5);
-  transition: all .3s ease;
 }
-.row-card:hover { box-shadow: 0 4px 16px rgba(0,0,0,.06); border-color: #508674; }
 .row-card h3 {
   font-size: var(--text-base);
   color: var(--color-ink);
@@ -494,19 +541,10 @@ const scrollToOrigin = () => {
   margin: 0 auto;
 }
 .feature-card {
-  background: var(--color-surface-glass);
-  border-radius: 16px;
   padding: var(--space-5);
   text-align: left;
-  border: 1px solid #e8e4de;
-  transition: all .3s ease;
 }
 .feature-card.clickable { cursor: pointer; }
-.feature-card:hover {
-  box-shadow: 0 4px 16px rgba(0,0,0,.06);
-  transform: translateY(-2px);
-  border-color: #508674;
-}
 .feature-icon {
   width: 48px;
   height: 48px;
@@ -530,20 +568,43 @@ const scrollToOrigin = () => {
   max-width: 1200px;
   margin: 0 auto;
 }
-.gallery-item { position: relative; border-radius: 8px; overflow: hidden; cursor: pointer; aspect-ratio: 3/4; }
-.gallery-image { position: relative; width: 100%; height: 100%; }
+/* 装裱相框：宣纸卡纸边 + 内框细线 + 与书页一致的柔影 */
+.gallery-item {
+  position: relative;
+  border-radius: 2px;
+  overflow: hidden;
+  cursor: pointer;
+  padding: 8px 8px 10px;
+  background-color: var(--color-paper);
+  background-image: var(--xuan-fiber);
+  background-blend-mode: multiply;
+  box-shadow: 0 2px 4px rgba(74, 58, 38, .06), 0 14px 30px -14px rgba(74, 58, 38, .22);
+  transition: box-shadow .3s ease, transform .3s ease;
+}
+.gallery-item:hover {
+  box-shadow: 0 4px 8px rgba(74, 58, 38, .08), 0 20px 36px -14px rgba(74, 58, 38, .28);
+  transform: translateY(-2px);
+}
+.gallery-image {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 3/4;
+  overflow: hidden;
+  box-shadow: 0 0 0 1px rgba(196, 148, 100, .38);
+}
 .gallery-image img { width: 100%; height: 100%; object-fit: cover; transition: transform .5s ease; }
 .gallery-item:hover .gallery-image img { transform: scale(1.05); }
+/* 题签：置于装裱卡纸下方，墨色宋体，不再压在照片上 */
 .gallery-overlay {
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(to top, rgba(0,0,0,.6) 0%, transparent 60%);
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-end;
-  padding: var(--space-3);
+  padding: 9px 4px 2px;
+  text-align: center;
 }
-.gallery-caption { font-size: var(--text-sm); color: white; font-weight: 500; }
+.gallery-caption {
+  font-size: var(--text-sm);
+  color: var(--color-ink-soft);
+  font-family: "Noto Serif SC", "Source Han Serif SC", "SimSun", serif;
+  letter-spacing: .04em;
+}
 
 /* ===== 快捷入口 ===== */
 .action-grid {
@@ -559,13 +620,8 @@ const scrollToOrigin = () => {
   gap: var(--space-3);
   text-align: left;
   padding: var(--space-4);
-  background: var(--color-surface-glass);
-  border: 1px solid #e8e4de;
-  border-radius: 14px;
   cursor: pointer;
-  transition: all .25s ease;
 }
-.action-card:hover { border-color: #508674; box-shadow: 0 4px 14px rgba(0,0,0,.05); }
 .action-icon {
   flex: 0 0 42px;
   height: 42px;
@@ -592,9 +648,6 @@ const scrollToOrigin = () => {
 .stat-card {
   text-align: center;
   padding: var(--space-5);
-  background: var(--color-surface-glass);
-  border: 1px solid #e8e4de;
-  border-radius: 16px;
 }
 .stat-card strong { display: block; font-size: 32px; color: #508674; font-weight: 600; }
 .stat-card span { color: var(--color-ink-muted); font-size: var(--text-sm); }

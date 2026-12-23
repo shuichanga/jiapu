@@ -161,16 +161,32 @@ provide('store', { state, actions })
 }
 
 .app-header {
-  background: rgba(255, 255, 255, 0.5);
+  /* 实底宣纸白，取代半透明毛玻璃：滚动时不再透出下方文字，常驻即有分量 */
+  background-color: var(--color-paper);
+  background-image: var(--xuan-fiber);
+  background-blend-mode: multiply;
   padding: 0;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+  box-shadow: 0 2px 14px rgba(74, 58, 38, .09);
   position: fixed;
   top: 0;
   left: 0;
   right: 0;
   z-index: 1000;
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(10px);
+}
+
+/* 顶栏底边赭石回纹：与页脚同款，铺满视口宽度 */
+.app-header::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 6px;
+  color: var(--color-secondary);
+  background-image: repeating-linear-gradient(90deg, currentColor 0 2px, transparent 2px 8px, currentColor 8px 10px, transparent 10px 16px);
+  background-size: 16px 6px;
+  opacity: .5;
+  pointer-events: none;
 }
 
 .header-content {
@@ -215,6 +231,7 @@ provide('store', { state, actions })
 }
 
 .header-menu .el-menu-item {
+  position: relative;
   color: var(--color-ink);
   font-size: 16px;
   min-width: auto;
@@ -222,12 +239,43 @@ provide('store', { state, actions })
   height: 60px;
   line-height: 60px;
   font-family: "Noto Serif SC", "Source Han Serif SC", "SimSun", serif;
+  transition: color .25s ease, background-color .25s ease;
 }
 
-.header-menu .el-menu-item:hover,
+.header-menu .el-menu-item:hover {
+  color: #3d6b5c;
+  background: rgba(80, 134, 116, .07);
+}
+
+/* 聚焦态：朱砂小点 + 赭石短线 + 字重加深，替代 Element Plus 默认细绿线 */
 .header-menu .el-menu-item.is-active {
-  color: #508674;
-  background: rgba(255, 255, 255, 0.1);
+  color: var(--color-ink);
+  font-weight: 700;
+  background: rgba(80, 134, 116, .1);
+  border-bottom: none !important;
+}
+
+.header-menu .el-menu-item.is-active::before {
+  content: "";
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #a63a2e;
+}
+
+.header-menu .el-menu-item.is-active::after {
+  content: "";
+  position: absolute;
+  bottom: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 22px;
+  height: 2px;
+  background: var(--color-secondary);
 }
 
 /* 顶栏登录状态区 */
@@ -298,12 +346,48 @@ provide('store', { state, actions })
   color: #508674;
 }
 
+/* 全站统一：暖宣纸底 + 宣纸纤维作为全局背景，贯通所有页面内容区与页脚 */
+.app-container {
+  background-color: var(--color-paper-ground);
+  background-image: var(--xuan-fiber);
+  background-blend-mode: multiply;
+}
+
+/* 极淡水墨远山 + 飞鸟：固定在视口最底处，不随滚动，始终托住屏幕 */
+.app-container::before {
+  content: "";
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 480px;
+  background: url('/images/ink-mountain.svg') bottom center / 100% auto no-repeat;
+  opacity: .75;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.app-container > .app-main,
+.app-container > .app-footer {
+  position: relative;
+  z-index: 1;
+}
+
+/* 内容区透明；页脚用半透明宣纸，既透出固定远山又保证文字清晰 */
+.app-container > .app-main {
+  background: transparent;
+}
+.app-container > .app-footer {
+  background: rgba(240, 235, 228, .45);
+}
+
 .app-main {
-  background: #f3f7f5;
+  background: transparent;
   padding: 0;
   margin-top: 60px;
   flex: 1;
   overflow-x: hidden;
+  position: relative;
 }
 
 /* 数据源横幅 */

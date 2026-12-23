@@ -1297,20 +1297,22 @@ const ganZhiToSolar = (ganZhiStr) => {
   align-items: center;
   justify-content: center;
   gap: 0;
-  border: 1px solid var(--color-neutral-200);
-  border-radius: 8px;
-  background: var(--color-surface-solid);
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+  border: 1px solid rgba(196, 148, 100, .45);
+  border-radius: 2px;
+  background-color: var(--color-paper);
+  background-image: var(--xuan-fiber);
+  background-blend-mode: multiply;
+  box-shadow: 0 2px 8px rgba(74, 58, 38, .12);
   font-size: var(--text-xs);
   line-height: 1.2;
-  color: var(--color-neutral-600);
+  color: var(--color-ink-soft);
   cursor: pointer;
   transition: background 0.18s, color 0.18s, border-color 0.18s;
 }
 
 .rail-btn:hover {
-  border-color: var(--color-primary);
-  color: var(--color-primary);
+  border-color: var(--color-cinnabar);
+  color: var(--color-cinnabar);
 }
 
 .rail-btn.active {
@@ -1320,8 +1322,8 @@ const ganZhiToSolar = (ganZhiStr) => {
 }
 
 .rail-bio {
-  color: var(--color-primary);
-  border-color: var(--color-primary);
+  color: var(--color-cinnabar);
+  border-color: rgba(166, 58, 46, .5);
 }
 
 /* 谱首文页子视图：占满剩余高度 */
@@ -1372,10 +1374,12 @@ const ganZhiToSolar = (ganZhiStr) => {
   height: 240px; /* 固定高度，不再随内容拉长 */
   display: flex;
   flex-direction: column;
-  background: var(--color-surface-solid);
-  border: 1px solid var(--color-neutral-200);
-  border-radius: 12px;
-  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.16);
+  background-color: var(--color-paper);
+  background-image: var(--xuan-fiber);
+  background-blend-mode: multiply;
+  border: 1px solid rgba(196, 148, 100, .45);
+  border-radius: 2px;
+  box-shadow: 0 8px 28px rgba(74, 58, 38, .14), 0 20px 40px -16px rgba(45, 58, 45, .28);
   overflow: visible; /* 让尖角溢出可见 */
   transform-origin: bottom left;
 }
@@ -1391,10 +1395,10 @@ const ganZhiToSolar = (ganZhiStr) => {
   border-width: 8px 9px 8px 0;
 }
 .bio-bubble-panel::before {
-  border-color: transparent var(--color-neutral-200) transparent transparent;
+  border-color: transparent rgba(196, 148, 100, .45) transparent transparent;
 }
 .bio-bubble-panel::after {
-  border-color: transparent var(--color-surface-solid) transparent transparent;
+  border-color: transparent var(--color-paper) transparent transparent;
   transform: translateX(1px);
 }
 
@@ -1404,16 +1408,31 @@ const ganZhiToSolar = (ganZhiStr) => {
   justify-content: space-between;
   gap: var(--space-2);
   padding: var(--space-2) var(--space-3);
-  background: var(--color-neutral-50);
-  border-bottom: 1px solid var(--color-neutral-200);
-  border-radius: 12px 12px 0 0;
+  background-color: var(--color-paper);
+  background-image: var(--xuan-fiber);
+  background-blend-mode: multiply;
+  border-bottom: 1px solid rgba(196, 148, 100, .28);
+  border-radius: 2px 2px 0 0;
   flex-shrink: 0;
 }
 
 .bio-bubble-title {
   font-size: var(--text-xs);
   font-weight: 600;
-  color: var(--color-primary);
+  font-family: "Noto Serif SC", "Source Han Serif SC", "SimSun", serif;
+  color: var(--color-ink);
+}
+
+/* 标题前一枚朱砂小印点，与弹窗标题呼应 */
+.bio-bubble-title::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 8px;
+  background: var(--color-cinnabar);
+  border-radius: 1px;
+  vertical-align: 1px;
 }
 
 .bio-bubble-close {
@@ -1421,13 +1440,13 @@ const ganZhiToSolar = (ganZhiStr) => {
   background: none;
   font-size: var(--text-lg);
   line-height: 1;
-  color: var(--color-neutral-400);
+  color: var(--color-ink-muted);
   cursor: pointer;
   padding: 0 2px;
 }
 
 .bio-bubble-close:hover {
-  color: var(--color-neutral-700);
+  color: var(--color-cinnabar);
 }
 
 .bio-bubble-body {
@@ -1441,7 +1460,7 @@ const ganZhiToSolar = (ganZhiStr) => {
   margin: 0;
   font-size: var(--text-sm);
   line-height: 1.9;
-  color: var(--color-neutral-900);
+  color: var(--color-ink);
   text-align: justify;
   word-break: break-word;
   white-space: pre-wrap;

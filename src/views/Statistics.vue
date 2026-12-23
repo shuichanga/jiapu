@@ -352,26 +352,25 @@ onUnmounted(() => {
 
 <style scoped>
 .statistics-page {
-  height: calc(100vh - 60px);
+  min-height: calc(100vh - 60px);
   max-width: 1500px;
   margin: 0 auto;
   width: 100%;
   padding: var(--space-3);
-  overflow-y: auto;
 }
 .stats-row, .chart-row { margin-bottom: 18px; }
-.stat-card { text-align: center; border-radius: 16px; transition: all 0.3s ease; height: 100%; }
+.stat-card { text-align: center; border-radius: 2px; transition: box-shadow .3s ease, transform .3s ease; height: 100%; }
 .stat-card :deep(.el-card__body) {
   height: 100%; box-sizing: border-box;
   display: flex; align-items: center; justify-content: center;
   padding: 10px 8px;
 }
-.stat-card:hover { transform: translateY(-3px); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.1); }
+.stat-card:hover { transform: translateY(-2px); box-shadow: 0 4px 8px rgba(74, 58, 38, .08), 0 20px 36px -14px rgba(74, 58, 38, .28); }
 .stat-content-center { display: flex; flex-direction: column; align-items: center; justify-content: center; width: 100%; }
 .stat-number { font-size: 34px; font-weight: 700; color: #508674; line-height: 1.15; }
 .stat-label { font-size: 14px; color: var(--color-ink-muted); margin-top: 3px; }
 .stat-sub { font-size: 12px; color: var(--color-neutral-500); margin-top: 4px; }
-.chart-card { border-radius: 16px; }
+.chart-card { border-radius: 2px; }
 .chart-header { font-weight: 600; font-size: 15px; color: var(--color-ink); display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
 .chart-note { font-size: 12px; font-weight: 400; color: var(--color-neutral-500); }
 .chart-controls { margin-left: auto; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }

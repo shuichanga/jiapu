@@ -46,14 +46,14 @@ const mailHref = computed(() => contactEmail.value
   align-items: center;
   justify-content: center;
   padding: var(--space-6);
-  background: #f3f7f5;
+  background: transparent;
 }
 .noaccess-card {
   max-width: 460px;
   width: 100%;
   background: var(--color-surface-glass, #fff);
-  border: 1px solid #e8e4de;
-  border-radius: 16px;
+  border: none;
+  border-radius: 2px;
   padding: var(--space-8, 40px) var(--space-6);
   text-align: center;
 }

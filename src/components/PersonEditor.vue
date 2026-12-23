@@ -1183,10 +1183,13 @@ const addChildToMother = async (childId) => {
 
 <style scoped>
 .person-editor {
-  background: var(--color-surface-glass);
-  border-radius: 8px;
+  background-color: var(--color-paper);
+  background-image: var(--xuan-fiber),
+    repeating-linear-gradient(90deg, transparent 0 28px, rgba(160, 138, 108, .028) 28px 29px);
+  background-blend-mode: multiply, normal;
+  border-radius: 2px;
   padding: var(--space-4);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+  box-shadow: 0 2px 4px rgba(74, 58, 38, .06), 0 14px 30px -14px rgba(74, 58, 38, .22);
   height: 100%;
   overflow-y: auto;
   margin-top: var(--space-3);
@@ -1205,8 +1208,10 @@ const addChildToMother = async (childId) => {
   gap: var(--space-2);
   margin-bottom: var(--space-3);
   padding-bottom: var(--space-2);
-  background: var(--color-surface-solid);
-  border-bottom: 1px solid var(--color-neutral-200);
+  background-color: var(--color-paper);
+  background-image: var(--xuan-fiber);
+  background-blend-mode: multiply;
+  border-bottom: 1px solid rgba(196, 148, 100, .3);
 }
 
 .editor-header::before {
@@ -1216,7 +1221,9 @@ const addChildToMother = async (childId) => {
   left: calc(-1 * var(--space-4));
   right: calc(-1 * var(--space-4));
   height: var(--space-4);
-  background: var(--color-surface-solid);
+  background-color: var(--color-paper);
+  background-image: var(--xuan-fiber);
+  background-blend-mode: multiply;
 }
 
 .header-actions {
@@ -1229,20 +1236,25 @@ const addChildToMother = async (childId) => {
   margin: 0;
   font-size: var(--text-lg);
   font-weight: 600;
-  color: var(--color-neutral-900);
+  font-family: "Noto Serif SC", "Source Han Serif SC", "SimSun", serif;
+  color: var(--color-ink);
 }
 
 .header-person {
   font-size: var(--text-base);
   font-weight: 400;
-  color: var(--color-neutral-600);
+  color: var(--color-ink-soft);
 }
 
+/* 只读小朱签：与页脚朱印、弹窗朱点呼应 */
 .readonly-badge {
   font-size: var(--text-xs);
-  color: var(--color-neutral-600);
-  background: var(--color-neutral-100);
-  border-radius: 4px;
+  font-family: "Noto Serif SC", "Source Han Serif SC", "SimSun", serif;
+  letter-spacing: .1em;
+  color: var(--color-cinnabar);
+  background: rgba(166, 58, 46, .08);
+  border: 1px solid rgba(166, 58, 46, .35);
+  border-radius: 2px;
   padding: 2px var(--space-2);
 }
 

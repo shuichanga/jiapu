@@ -163,10 +163,13 @@ defineExpose({
 
 <style scoped>
 .genealogy-tree {
-  background: var(--color-surface-glass);
-  border-radius: 8px;
+  background-color: var(--color-paper);
+  background-image: var(--xuan-fiber),
+    repeating-linear-gradient(90deg, transparent 0 28px, rgba(160, 138, 108, .028) 28px 29px);
+  background-blend-mode: multiply, normal;
+  border-radius: 2px;
   padding: var(--space-4);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+  box-shadow: 0 2px 4px rgba(74, 58, 38, .06), 0 14px 30px -14px rgba(74, 58, 38, .22);
   height: 100%;
   display: flex;
   flex-direction: column;
@@ -180,14 +183,15 @@ defineExpose({
   gap: var(--space-2);
   margin-bottom: var(--space-3);
   padding-bottom: var(--space-2);
-  border-bottom: 1px solid var(--color-neutral-200);
+  border-bottom: 1px solid rgba(196, 148, 100, .3);
 }
 
 .section-title {
   margin: 0;
   font-size: var(--text-lg);
   font-weight: 600;
-  color: var(--color-neutral-900);
+  font-family: "Noto Serif SC", "Source Han Serif SC", "SimSun", serif;
+  color: var(--color-ink);
   white-space: nowrap;
 }
 

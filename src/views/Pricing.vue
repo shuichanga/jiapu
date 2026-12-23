@@ -288,24 +288,23 @@ function switchImage(step) {
 .plan-card {
   position: relative;
   background: var(--color-surface-glass);
-  border: 1px solid #e5e7eb;
-  border-radius: 8px;
+  border: none;
+  border-radius: 2px;
   padding: var(--space-6);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+  box-shadow: 0 2px 4px rgba(74, 58, 38, .06), 0 14px 30px -14px rgba(74, 58, 38, .22);
   display: flex;
   flex-direction: column;
   transition: transform 0.25s ease, box-shadow 0.25s ease, border-color 0.25s ease;
 }
 
-/* 悬停动效：轻微上浮 + 阴影加深 + 边框高亮 */
+/* 悬停动效：轻微上浮 + 阴影加深，如掀动一页纸 */
 .plan-card:hover {
-  transform: translateY(-6px);
-  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.12);
-  border-color: var(--color-primary, #4a8b6f);
+  transform: translateY(-4px);
+  box-shadow: 0 4px 8px rgba(74, 58, 38, .08), 0 20px 36px -14px rgba(74, 58, 38, .28);
 }
 
 .plan-card.recommended {
-  border-color: var(--color-primary, #4a8b6f);
+  border-color: rgba(166, 58, 46, .45);
 }
 
 /* 尊重系统"减少动态效果"设置 */
@@ -318,23 +317,25 @@ function switchImage(step) {
   position: absolute;
   top: calc(-1 * var(--space-3));
   right: var(--space-6);
-  background: var(--color-primary, #4a8b6f);
+  background: var(--color-cinnabar);
   color: #ffffff;
   font-size: 12px;
+  letter-spacing: .08em;
   padding: var(--space-1) var(--space-3);
-  border-radius: 6px;
+  border-radius: 2px;
+  box-shadow: 0 2px 8px rgba(166, 58, 46, .28);
 }
 
 .plan-card h2 {
   font-size: 20px;
   font-weight: 600;
-  color: #111827;
+  color: var(--color-ink);
   margin: 0 0 var(--space-3);
 }
 
 .plan-price {
   margin: 0 0 var(--space-2);
-  color: #111827;
+  color: var(--color-ink);
 }
 
 .plan-price .currency {
@@ -380,8 +381,8 @@ function switchImage(step) {
 .preview-section {
   margin-top: var(--space-8);
   background: var(--color-surface-glass);
-  border: 1px solid #e5e7eb;
-  border-radius: 12px;
+  border: none;
+  border-radius: 2px;
   padding: var(--space-6);
 }
 
