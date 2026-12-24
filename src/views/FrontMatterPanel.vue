@@ -480,9 +480,39 @@ defineExpose({ load })
   box-shadow: 0 2px 4px rgba(74, 58, 38, .06), 0 14px 30px -14px rgba(74, 58, 38, .22);
 }
 
+/* 窄屏：左侧类型栏改顶部横向标签条，让编辑区占满宽度 */
 @media (max-width: 700px) {
+  .fm-panel {
+    flex-direction: column;
+    gap: var(--space-3);
+  }
+  .fm-side {
+    width: 100%;
+    flex-direction: row;
+    align-items: center;
+    gap: var(--space-1);
+    padding: var(--space-2);
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-mask-image: linear-gradient(90deg, #000 0 92%, transparent 100%);
+    mask-image: linear-gradient(90deg, #000 0 92%, transparent 100%);
+  }
+  .fm-side::-webkit-scrollbar { display: none; }
+  .fm-side-title { display: none; }
+  .fm-kind {
+    width: auto;
+    flex: 0 0 auto;
+    gap: var(--space-2);
+    min-height: 40px;
+    padding: var(--space-2) var(--space-3);
+    white-space: nowrap;
+    border-radius: 2px;
+  }
   .fm-bookinfo {
     grid-template-columns: 1fr;
+  }
+  .fm-main {
+    padding-right: 0;
   }
 }
 

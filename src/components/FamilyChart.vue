@@ -769,12 +769,15 @@ defineExpose({ reload: renderChart })
   --dx-paper2: #efe6cf;
   --dx-ink: #2a2118;
   --dx-rule: rgba(42, 33, 24, 0.85);
-  --dx-line: rgba(42, 33, 24, 0.55);
+  /* 吊线改朱砂色，与全站朱砂点睛呼应；出继虚线保留更淡的虚线以区分 */
+  --dx-line: rgba(166, 58, 46, 0.68);
   --dx-zhu: #a63a2b;
-  background: var(--color-surface-glass);
-  border-radius: 8px;
+  background-color: var(--color-paper);
+  background-image: var(--xuan-fiber);
+  background-blend-mode: multiply;
+  border-radius: 2px;
   padding: var(--space-4);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+  box-shadow: 0 2px 4px rgba(74, 58, 38, .06), 0 14px 30px -14px rgba(74, 58, 38, .22);
   height: 100%;
   display: flex;
   flex-direction: column;
@@ -792,7 +795,8 @@ defineExpose({ reload: renderChart })
   margin: 0;
   font-size: var(--text-lg);
   font-weight: 600;
-  color: var(--color-neutral-900);
+  font-family: "Noto Serif SC", "Source Han Serif SC", "SimSun", serif;
+  color: var(--color-ink);
 }
 
 .chart-controls {
@@ -864,7 +868,7 @@ defineExpose({ reload: renderChart })
   stroke-width: 1;
   stroke-dasharray: 3 3;
   stroke-linecap: round;
-  opacity: 0.55;
+  opacity: 0.42;
 }
 
 .dx-dot {
