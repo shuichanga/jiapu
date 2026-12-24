@@ -58,7 +58,7 @@ const mailHref = computed(() => contactEmail.value
   text-align: center;
 }
 .noaccess-icon {
-  color: #508674;
+  color: var(--color-primary);
   display: inline-flex;
   margin-bottom: var(--space-4);
 }
@@ -88,15 +88,15 @@ const mailHref = computed(() => contactEmail.value
   gap: 6px;
   padding: 10px 22px;
   border-radius: 8px;
-  border: 1px solid #508674;
+  border: 1px solid var(--color-primary);
   background: transparent;
-  color: #508674;
+  color: var(--color-primary);
   font-size: 15px;
   text-decoration: none;
   cursor: pointer;
 }
 .noaccess-btn.primary {
-  background: #508674;
+  background: var(--color-primary);
   color: #fff;
 }
 .noaccess-btn:hover { opacity: 0.9; }

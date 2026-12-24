@@ -328,7 +328,7 @@ async function submitPwd() {
   width: 48px;
   height: 48px;
   border-radius: 50%;
-  background: #508674;
+  background: var(--color-primary);
   color: #ffffff;
   font-size: 20px;
   font-weight: 600;
@@ -386,7 +386,7 @@ async function submitPwd() {
   border: none;
   background: none;
   font-size: 12px;
-  color: #508674;
+  color: var(--color-primary);
   cursor: pointer;
   padding: 0;
 }
@@ -443,7 +443,7 @@ async function submitPwd() {
 }
 
 .perm-row dd.perm-on {
-  color: #4a8b6f;
+  color: var(--color-primary);
   font-weight: 600;
 }
 

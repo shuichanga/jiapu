@@ -1,23 +1,23 @@
 :root {
-  /* Element Plus Theme Variables */
-  --el-color-primary: #508674;
-  --el-color-primary-light-9: #e8f2ee;
-  --el-color-primary-light-8: #d1e5dc;
-  --el-color-primary-light-7: #b9d9cf;
-  --el-color-primary-light-6: #a1ccc2;
-  --el-color-primary-light-5: #89bfb5;
-  --el-color-primary-light-4: #71b2a8;
-  --el-color-primary-light-3: #59a59a;
-  --el-color-primary-light-2: #4d9287;
-  --el-color-primary-dark-2: #406b5d;
-  --el-color-primary-dark-1: #365a4f;
+  /* Element Plus Theme Variables（石绿/黛绿主色，浅阶收敛为暖宣纸色系，避免薄荷绿割裂） */
+  --el-color-primary: #3e6b5c;
+  --el-color-primary-light-9: #f2efe7;
+  --el-color-primary-light-8: #e5e4d8;
+  --el-color-primary-light-7: #d2d8cc;
+  --el-color-primary-light-6: #b8c8b8;
+  --el-color-primary-light-5: #9ab5a4;
+  --el-color-primary-light-4: #7ba18d;
+  --el-color-primary-light-3: #5d8b75;
+  --el-color-primary-light-2: #4b7a66;
+  --el-color-primary-dark-2: #335749;
+  --el-color-primary-dark-1: #29493d;
   
   /* Button Variables */
   --el-button-hover-bg-color: var(--el-color-primary-light-4);
-  --el-button-hover-text-color: #508674;
+  --el-button-hover-text-color: var(--color-primary);
   
-  /* Color System */
-  --color-primary: #508674;
+  /* Color System：墨绿作功能主色，朱砂仅作点睛 */
+  --color-primary: #3e6b5c;
   --color-secondary: #c49464;
   --color-neutral-50: #f9fafb;
   --color-neutral-100: #f3f4f6;
@@ -39,8 +39,15 @@
    * 半透明观感只用于自定义卡片/面板（引用 --color-surface-glass 处）。 */
   --el-bg-color: var(--color-surface-solid);
   --el-bg-color-overlay: var(--color-surface-solid);
+  /* 禁用/浅底输入框由冷蓝灰转暖宣纸色系，避免纸面上露出冷灰块 */
+  --el-fill-color-blank: #ffffff;
+  --el-fill-color-light: #f7f3eb;
+  --el-fill-color-lighter: #faf7f0;
+  --el-fill-color: #f2ece1;
+  --el-border-color-light: #e5dfd5;
+  --el-border-color-lighter: #ede7dc;
 
-  --color-success: #10b981;
+  --color-success: #3e6b5c;
   --color-warning: #f59e0b;
   --color-error: #ef4444;
 
@@ -55,10 +62,10 @@
   --color-paper-ground: #e6e0d5;
   --xuan-fiber: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.72' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)' opacity='0.2'/%3E%3C/svg%3E");
 
-  /* 图表色板（统计页 ECharts 用，主题绿 + 赭石系，替代默认蓝红） */
-  --chart-male: #508674;
+  /* 图表色板（统计页 ECharts 用，石绿 + 赭石系，与宣纸底协调） */
+  --chart-male: var(--color-primary);
   --chart-female: #c49464;
-  --chart-grid: #e8f2ee;
+  --chart-grid: #ebe5d9;
   --chart-axis: #7a8a7a;
   
   /* Spacing */
@@ -149,21 +156,21 @@ body {
 
 /* Element Plus Button Hover Styles */
 .el-button--primary:hover {
-  background-color: #406b5d !important;
-  border-color: #406b5d !important;
+  background-color: var(--el-color-primary-dark-2) !important;
+  border-color: var(--el-color-primary-dark-2) !important;
   color: white !important;
 }
 
 .el-button--primary:focus {
-  background-color: #406b5d !important;
-  border-color: #406b5d !important;
+  background-color: var(--el-color-primary-dark-2) !important;
+  border-color: var(--el-color-primary-dark-2) !important;
   color: white !important;
-  box-shadow: 0 0 0 2px rgba(80, 134, 116, 0.2) !important;
+  box-shadow: 0 0 0 2px rgba(62, 107, 92, 0.2) !important;
 }
 
 .el-button--primary:active {
-  background-color: #365a4f !important;
-  border-color: #365a4f !important;
+  background-color: var(--el-color-primary-dark-1) !important;
+  border-color: var(--el-color-primary-dark-1) !important;
   color: white !important;
 }
 
@@ -175,13 +182,13 @@ body {
 }
 
 .el-button:not(.el-button--primary):not(.el-button--success):not(.el-button--warning):not(.el-button--danger):hover {
-  color: #508674;
+  color: var(--color-primary);
 }
 
 /* Menu Hover Styles */
 .el-menu-item:hover,
 .el-menu-item.is-active {
-  color: #508674 !important;
+  color: var(--color-primary) !important;
 }
 
 /* 滚动条样式（朱砂赭红系：低饱和朱红配宣纸槽，与朱印点睛呼应且不刺眼） */
@@ -329,11 +336,38 @@ html { scrollbar-color: #b88476 #efe7de; }
   border-radius: 3px;
   box-shadow: 0 0 0 1px #e0d8cc inset;
 }
-.el-select-dropdown, .el-dropdown-menu, .el-cascader-menu {
-  background: var(--color-surface-solid);
-  border: 1px solid #e5dfd5;
+/* 下拉/收缩菜单：宣纸底 + 纤维 + 赭石细边，与浮层书页语言统一 */
+.el-select-dropdown, .el-dropdown-menu, .el-cascader-menu, .el-menu--popup {
+  background-color: var(--color-paper);
+  background-image: var(--xuan-fiber);
+  background-blend-mode: multiply;
+  border: 1px solid rgba(196, 148, 100, .35);
   border-radius: 3px;
+}
+.el-select-dropdown__item, .el-dropdown-menu__item, .el-cascader-node, .el-menu--popup .el-menu-item {
+  color: var(--color-ink);
+}
+.el-dropdown-menu__item--divided, .el-dropdown-menu__item--divided::before {
+  border-color: rgba(196, 148, 100, .22);
 }
 .el-select-dropdown__item.is-hovering, .el-dropdown-menu__item:not(.is-disabled):hover {
   background: rgba(196, 148, 100, .12);
+}
+
+/* ===== 手机端公域页面：收紧双层大留白，弹窗贴边可读，点击热区不小于 44px ===== */
+@media (max-width: 640px) {
+  .pay-page, .result-page, .account-page, .noaccess-page {
+    padding: var(--space-5) var(--space-4);
+  }
+  .pay-card, .result-card, .account-card, .noaccess-card {
+    padding: var(--space-5);
+  }
+  .el-dialog {
+    width: calc(100vw - 24px) !important;
+    max-width: none !important;
+    margin-top: 6vh !important;
+  }
+  .el-message-box { max-width: calc(100vw - 24px) !important; }
+  .el-dialog__header, .el-message-box__header { padding: 14px 16px 12px; }
+  .el-dialog__body, .el-message-box__content { padding: 16px; }
 }

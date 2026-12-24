@@ -53,7 +53,7 @@ const DEFAULTS = {
     footerMotto: '木本水源 · 世代相承'
   },
   assets: {
-    bg: '/images/zupuBJ-1.gif'
+    bg: '/images/herobg.webp'
   },
   yuanyuan: {
     bg: '/images/jiazuyuanyan.webp',

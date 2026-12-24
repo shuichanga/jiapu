@@ -273,9 +273,10 @@ function switchImage(step) {
   margin: var(--space-4) auto 0;
   padding: var(--space-2) var(--space-4);
   display: inline-block;
-  background: #f0f7f4;
-  color: #508674;
-  border-radius: 6px;
+  background: rgba(196, 148, 100, .12);
+  color: var(--color-primary);
+  border: 1px solid rgba(196, 148, 100, .3);
+  border-radius: 2px;
   font-size: 14px;
 }
 
@@ -371,7 +372,7 @@ function switchImage(step) {
 }
 
 .plan-features .el-icon {
-  color: var(--color-primary, #4a8b6f);
+  color: var(--color-primary);
 }
 
 .plan-buy {
@@ -428,9 +429,9 @@ function switchImage(step) {
   position: relative;
   width: 100%;
   min-width: 0;
-  border: 1px solid #e5e7eb;
-  border-radius: 8px;
-  background: var(--color-neutral-50);
+  border: 1px solid rgba(196, 148, 100, .35);
+  border-radius: 2px;
+  background: var(--color-paper);
   overflow: hidden;
   display: flex;
   align-items: center;
@@ -597,23 +598,37 @@ function switchImage(step) {
 }
 
 .service-note {
+  position: relative;
   margin-top: var(--space-8);
-  background: var(--color-neutral-100);
-  border-radius: 8px;
+  background-color: var(--color-paper);
+  background-image: var(--xuan-fiber),
+    repeating-linear-gradient(90deg, transparent 0 28px, rgba(160, 138, 108, .028) 28px 29px);
+  background-blend-mode: multiply, normal;
+  border-radius: 2px;
   padding: var(--space-6);
+  box-shadow: 0 2px 4px rgba(74, 58, 38, .06), 0 14px 30px -14px rgba(74, 58, 38, .22);
+}
+.service-note::before {
+  content: "";
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  height: 2px;
+  background: linear-gradient(90deg, rgba(196, 148, 100, .42), rgba(196, 148, 100, .12) 45%, transparent 80%);
+  pointer-events: none;
 }
 
 .service-note h3 {
   font-size: 16px;
   font-weight: 600;
-  color: #111827;
+  font-family: "Noto Serif SC", "Source Han Serif SC", "SimSun", serif;
+  color: var(--color-ink);
   margin: 0 0 var(--space-3);
 }
 
 .service-note p {
   font-size: 14px;
-  line-height: 1.5;
-  color: #6b7280;
+  line-height: 1.7;
+  color: var(--color-ink-soft);
   margin: 0;
 }
 
@@ -623,9 +638,39 @@ function switchImage(step) {
   }
 }
 
+/* 手机端两列套餐：4 张卡两两并排，减少纵向滚动浪费 */
 @media (max-width: 768px) {
   .plan-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-3);
   }
+}
+
+@media (max-width: 640px) {
+  .pricing-page { padding: var(--space-6) var(--space-4); }
+  .pricing-header h1 { font-size: 26px; }
+  .plan-card { padding: var(--space-3) 10px; }
+  .plan-badge {
+    top: -10px;
+    right: var(--space-2);
+    font-size: 11px;
+    padding: 2px var(--space-2);
+  }
+  .plan-card h2 { font-size: 16px; margin-bottom: var(--space-2); }
+  .plan-price { margin-bottom: var(--space-1); }
+  .plan-price .currency { font-size: 14px; }
+  .plan-price .amount { font-size: 26px; }
+  .plan-desc { font-size: 12px; line-height: 1.5; margin-bottom: var(--space-3); }
+  .plan-features { margin-bottom: var(--space-3); }
+  .plan-features li {
+    align-items: flex-start;
+    gap: 4px;
+    font-size: 12px;
+    line-height: 1.45;
+  }
+  .plan-features .el-icon { flex-shrink: 0; margin-top: 2px; font-size: 12px; }
+  .plan-buy { height: 40px; font-size: 13px; }
+  .style-tab { min-height: 44px; border-radius: 2px; }
+  .stage-arrow { width: 44px; height: 44px; }
 }
 </style>

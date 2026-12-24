@@ -1,7 +1,26 @@
 <template>
   <div>
-    <!-- Hero 区域：配置由 assets.bg / copy.slogan 驱动，保持原样 -->
-    <section class="hero-section" :style="{ '--hero-bg': `url(${siteConfig.assets.bg})` }">
+    <!-- Hero 区域：配置由 assets.bg / copy.slogan 驱动；assets.bg 填 .mp4 时仅桌面端播视频，移动端与减少动态效果回退静态图 -->
+    <section
+      ref="heroRef"
+      class="hero-section"
+      :class="{ 'has-video': heroShowVideo }"
+      :style="{ '--hero-bg': `url(${heroStaticBg})` }"
+    >
+      <div v-if="heroShowVideo" class="hero-video-wrap" aria-hidden="true">
+        <video
+          ref="heroVideoRef"
+          class="hero-video"
+          :src="heroBg"
+          :poster="heroStaticBg"
+          autoplay
+          muted
+          loop
+          playsinline
+          preload="metadata"
+          @error="videoFailed = true"
+        ></video>
+      </div>
       <div class="hero-content">
         <h1 class="hero-title">
           <span class="title-line">传承家族记忆</span>
@@ -45,7 +64,9 @@
             </button>
           </div>
           <div class="origin-image">
-            <img :src="originImage" :alt="h.origin.title" />
+            <div class="origin-frame">
+              <img :src="originImage" :alt="h.origin.title" />
+            </div>
           </div>
         </div>
         <div v-if="showQuote" class="origin-quote">
@@ -189,7 +210,7 @@
 </template>
 
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, ref, watch, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import {
   Grid, Reading, User, Search, ArrowRight, Collection, School,
@@ -199,6 +220,61 @@ import { siteConfig, parseRows } from '../utils/siteConfig'
 
 const router = useRouter()
 const h = computed(() => siteConfig.home)
+
+/* Hero 背景：assets.bg 支持图片与视频。
+ * 表格填 .mp4/.webm 时仅在宽屏桌面且未开启「减少动态效果」时播放；
+ * 移动端或视频加载失败自动回退默认静态图 herobg.webp，无需新增配置键。 */
+const heroRef = ref(null)
+const heroVideoRef = ref(null)
+const videoFailed = ref(false)
+const desktopWide = ref(false)
+const reduceMotion = ref(false)
+const heroBg = computed(() => siteConfig.assets.bg || '/images/herobg.webp')
+const heroIsVideo = computed(() => /\.(mp4|webm|ogg)(\?.*)?$/i.test(heroBg.value))
+const heroStaticBg = computed(() => heroIsVideo.value ? '/images/herobg.webp' : heroBg.value)
+const heroShowVideo = computed(() => heroIsVideo.value && desktopWide.value && !reduceMotion.value && !videoFailed.value)
+
+let wideQuery = null
+let motionQuery = null
+let heroObserver = null
+let onWideChange = null
+let onMotionChange = null
+
+function playHeroVideo() {
+  const v = heroVideoRef.value
+  if (v && heroShowVideo.value) v.play().catch(() => {})
+}
+
+watch(heroBg, () => { videoFailed.value = false })
+watch(heroShowVideo, (show) => {
+  if (show) playHeroVideo()
+  else heroVideoRef.value?.pause()
+})
+
+onMounted(() => {
+  wideQuery = window.matchMedia('(min-width: 1025px)')
+  motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)')
+  desktopWide.value = wideQuery.matches
+  reduceMotion.value = motionQuery.matches
+  onWideChange = (e) => { desktopWide.value = e.matches }
+  onMotionChange = (e) => { reduceMotion.value = e.matches }
+  wideQuery.addEventListener('change', onWideChange)
+  motionQuery.addEventListener('change', onMotionChange)
+
+  if ('IntersectionObserver' in window && heroRef.value) {
+    heroObserver = new IntersectionObserver((entries) => {
+      if (entries[0]?.isIntersecting) playHeroVideo()
+      else heroVideoRef.value?.pause()
+    }, { threshold: 0.05 })
+    heroObserver.observe(heroRef.value)
+  }
+})
+
+onUnmounted(() => {
+  if (wideQuery && onWideChange) wideQuery.removeEventListener('change', onWideChange)
+  if (motionQuery && onMotionChange) motionQuery.removeEventListener('change', onMotionChange)
+  heroObserver?.disconnect()
+})
 
 /* 区块顺序与显隐：由设置表格 home.sections 决定；公版走默认值 */
 const sectionIds = ['origin', 'zibei', 'hall', 'values', 'notables', 'timeline', 'features', 'gallery', 'actions', 'stats']
@@ -311,6 +387,28 @@ const scrollToOrigin = () => {
   -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 68%, transparent 100%);
   mask-image: linear-gradient(to bottom, #000 0%, #000 68%, transparent 100%);
 }
+/* 视频模式：与静态背景共用白纱 + 底部渐隐，避免两套背景叠加 */
+.hero-section.has-video::before { display: none; }
+.hero-video-wrap {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 68%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 0%, #000 68%, transparent 100%);
+}
+.hero-video-wrap::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: rgba(255, 255, 255, .6);
+}
+.hero-video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
 .hero-content { position: relative; z-index: 1; }
 .hero-title {
   font-size: 60px;
@@ -321,7 +419,7 @@ const scrollToOrigin = () => {
   font-family: "Noto Serif SC", "Source Han Serif SC", "SimSun", serif;
 }
 .title-line { display: block; }
-.title-line.accent { color: #508674; }
+.title-line.accent { color: var(--color-primary); }
 .hero-desc {
   font-size: var(--text-lg);
   color: var(--color-ink-soft);
@@ -340,12 +438,12 @@ const scrollToOrigin = () => {
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
-  background: #508674;
-  border-color: #508674;
+  background: var(--color-primary);
+  border-color: var(--color-primary);
   color: white;
   margin-top: var(--space-6);
 }
-.hero-btn:hover { background: #3d6b5c; border-color: #3d6b5c; color: white; }
+.hero-btn:hover { background: var(--el-color-primary-dark-2); border-color: var(--el-color-primary-dark-2); color: white; }
 
 /* ===== 通用标题 ===== */
 .section-header { text-align: center; margin-bottom: var(--space-6); }
@@ -393,19 +491,19 @@ const scrollToOrigin = () => {
 .origin-more p { color: var(--color-ink-muted); }
 .origin-more-link { margin-top: var(--space-2); }
 .origin-more-link a {
-  color: #508674;
+  color: var(--color-primary);
   font-size: var(--text-sm);
   text-decoration: none;
   border-bottom: 1px solid currentColor;
 }
-.origin-more-link a:hover { color: #3d6a5a; }
+.origin-more-link a:hover { color: var(--color-primary); }
 .fold-enter-active, .fold-leave-active { transition: opacity .25s ease, transform .25s ease; }
 .fold-enter-from, .fold-leave-to { opacity: 0; transform: translateY(-6px); }
 .origin-link {
   border: 0;
   background: none;
   padding: 0;
-  color: #508674;
+  color: var(--color-primary);
   font-size: var(--text-sm);
   cursor: pointer;
   display: inline-flex;
@@ -413,13 +511,23 @@ const scrollToOrigin = () => {
   gap: 4px;
 }
 .origin-link:hover { text-decoration: underline; }
-.origin-image { flex: 1; max-width: 520px; }
+/* 装裱主图：与光影记忆同源的宣纸卡纸 + 内框细线 + 柔影，卡纸略宽以匹配主图尺寸 */
+.origin-image { flex: 1; max-width: 544px; }
+.origin-frame {
+  padding: 12px 12px 14px;
+  background-color: var(--color-paper);
+  background-image: var(--xuan-fiber);
+  background-blend-mode: multiply;
+  border-radius: 2px;
+  box-shadow: 0 2px 4px rgba(74, 58, 38, .06), 0 14px 30px -14px rgba(74, 58, 38, .22);
+}
 .origin-image img {
+  display: block;
   width: 100%;
   height: auto;
   aspect-ratio: 3/4;
   object-fit: cover;
-  border-radius: 2px;
+  box-shadow: 0 0 0 1px rgba(196, 148, 100, .38);
 }
 .origin-quote {
   max-width: 1200px;
@@ -494,7 +602,7 @@ const scrollToOrigin = () => {
 }
 
 .prose-card {
-  max-width: 960px;
+  max-width: 1200px; /* 与首页各内容区同宽 */
   margin: 0 auto;
   padding: var(--space-6);
 }
@@ -554,7 +662,7 @@ const scrollToOrigin = () => {
   justify-content: center;
   margin-bottom: var(--space-3);
 }
-.feature-icon .el-icon { font-size: 24px; color: #508674; }
+.feature-icon .el-icon { font-size: 24px; color: var(--color-primary); }
 .feature-icon .el-icon svg { width: 24px; height: 24px; transition: transform .3s ease; }
 .feature-card:hover .feature-icon .el-icon svg { transform: scale(1.5); }
 .feature-title { font-size: var(--text-base); font-weight: 600; color: var(--color-ink); margin-bottom: var(--space-2); }
@@ -629,13 +737,13 @@ const scrollToOrigin = () => {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: #eef3f0;
-  color: #508674;
+  background: rgba(196, 148, 100, .14);
+  color: var(--color-primary);
 }
 .action-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .action-text b { color: var(--color-ink); font-size: var(--text-base); }
 .action-text small { color: var(--color-ink-muted); font-size: var(--text-sm); white-space: pre-line; }
-.action-arrow { margin-left: auto; color: #508674; }
+.action-arrow { margin-left: auto; color: var(--color-primary); }
 
 /* ===== 数据速览 ===== */
 .stat-grid {
@@ -649,7 +757,7 @@ const scrollToOrigin = () => {
   text-align: center;
   padding: var(--space-5);
 }
-.stat-card strong { display: block; font-size: 32px; color: #508674; font-weight: 600; }
+.stat-card strong { display: block; font-size: 32px; color: var(--color-primary); font-weight: 600; }
 .stat-card span { color: var(--color-ink-muted); font-size: var(--text-sm); }
 
 /* 响应式 */
@@ -661,12 +769,21 @@ const scrollToOrigin = () => {
   .gallery-grid { grid-template-columns: repeat(3, 1fr); }
 }
 @media (max-width: 640px) {
-  .hero-section { padding: 60px var(--space-4) 40px; }
+  .hero-section {
+    min-height: auto; /* 移动端不再强撑整屏，首屏信息更快露出 */
+    padding: 48px var(--space-4) 40px;
+  }
   .hero-title { font-size: 28px; }
+  .hero-desc { font-size: 15px; margin-top: var(--space-4); line-height: 1.7; }
+  .hero-actions { flex-wrap: wrap; }
+  .hero-btn { height: 48px; padding: 0 var(--space-5); font-size: 16px; border-radius: 4px; }
   .features-grid, .gallery-grid { grid-template-columns: repeat(2, 1fr); }
   .origin-section, .list-section, .features-section, .gallery-section, .actions-section, .stats-section {
     padding: 40px var(--space-4);
   }
   .section-title { font-size: 28px; }
+  .zibei-line { font-size: 15px; letter-spacing: .14em; }
+  .gallery-caption { font-size: 12px; }
+  .feature-card, .row-card, .action-card, .stat-card { padding: var(--space-4); }
 }
 </style>

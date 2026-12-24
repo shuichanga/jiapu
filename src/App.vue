@@ -243,15 +243,15 @@ provide('store', { state, actions })
 }
 
 .header-menu .el-menu-item:hover {
-  color: #3d6b5c;
-  background: rgba(80, 134, 116, .07);
+  color: var(--color-primary);
+  background: rgba(62, 107, 92, .07);
 }
 
 /* 聚焦态：朱砂小点 + 赭石短线 + 字重加深，替代 Element Plus 默认细绿线 */
 .header-menu .el-menu-item.is-active {
   color: var(--color-ink);
   font-weight: 700;
-  background: rgba(80, 134, 116, .1);
+  background: rgba(62, 107, 92, .1);
   border-bottom: none !important;
 }
 
@@ -304,7 +304,7 @@ provide('store', { state, actions })
   width: 28px;
   height: 28px;
   border-radius: 50%;
-  background: #508674;
+  background: var(--color-primary);
   color: #ffffff;
   font-size: 14px;
   flex-shrink: 0;
@@ -338,12 +338,12 @@ provide('store', { state, actions })
 }
 
 .auth-login-btn:hover {
-  color: #508674;
+  color: var(--color-primary);
 }
 
 .auth-user:hover {
-  border-color: #508674;
-  color: #508674;
+  border-color: var(--color-primary);
+  color: var(--color-primary);
 }
 
 /* 全站统一：暖宣纸底 + 宣纸纤维作为全局背景，贯通所有页面内容区与页脚 */
@@ -455,7 +455,7 @@ provide('store', { state, actions })
 }
 .footer-plaque {
   display: inline-block;
-  background: linear-gradient(180deg, #365a4f, #2d3a2d);
+  background: linear-gradient(180deg, var(--el-color-primary-dark-1), #2d3a2d);
   border: 3px solid var(--color-secondary);
   outline: 1px solid var(--color-secondary);
   outline-offset: 3px;
@@ -542,6 +542,9 @@ provide('store', { state, actions })
     overflow-x: auto;
     overflow-y: hidden;
     scrollbar-width: none;
+    /* 右侧轻微淡出，暗示菜单可横向滑动 */
+    -webkit-mask-image: linear-gradient(90deg, #000 0 92%, transparent 100%);
+    mask-image: linear-gradient(90deg, #000 0 92%, transparent 100%);
   }
 
   .header-menu::-webkit-scrollbar {

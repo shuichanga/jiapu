@@ -195,6 +195,10 @@ defineExpose({
   white-space: nowrap;
 }
 
+@media (max-width: 640px) {
+  .tree-header { flex-wrap: wrap; }
+}
+
 .header-actions {
   display: flex;
   gap: 3px;

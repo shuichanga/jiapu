@@ -40,16 +40,26 @@
 
         </div>
       </el-col>
-      <el-col :span="8" class="detail-col">
+      <el-col :span="8" class="detail-col" :class="{ 'is-open': detailDrawerOpen }">
         <PersonEditor
           :person="state.selectedPerson"
+          :closable="isNarrow"
           @saved="handlePersonSaved"
           @deleted="handlePersonDeleted"
           @view-person="handleViewPerson"
           @preview-change="bioPreviewText = $event"
+          @close="closeDetailDrawer"
         />
       </el-col>
     </el-row>
+
+    <!-- 窄屏侧滑抽屉遮罩：点空白处收起人员信息抽屉 -->
+    <div
+      v-if="isNarrow && detailDrawerOpen"
+      class="detail-backdrop"
+      aria-hidden="true"
+      @click="closeDetailDrawer"
+    ></div>
 
     <!-- 子视图二：谱首文页（v-show 保留组件实例，切换来回不丢数据） -->
     <div class="frontmatter-view" v-show="activeSubView === 'frontmatter'">
@@ -71,13 +81,13 @@
         type="button"
         class="rail-btn"
         :class="{ active: activeSubView === 'person' }"
-        @click="activeSubView = 'person'"
+        @click="handleSwitchPersonView"
       ><span>人员</span><span>管理</span></button>
       <button
         type="button"
         class="rail-btn"
         :class="{ active: activeSubView === 'frontmatter' }"
-        @click="activeSubView = 'frontmatter'"
+        @click="handleSwitchFrontMatter"
       ><span>谱首</span><span>文页</span></button>
     </div>
 
@@ -350,7 +360,7 @@
 </template>
 
 <script setup>
-import { ref, reactive, inject, computed, onMounted, watch } from 'vue'
+import { ref, reactive, inject, computed, onMounted, onUnmounted, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { FolderOpened, Download, Plus, Calendar } from '@element-plus/icons-vue'
 import GenealogyTree from '../components/GenealogyTree.vue'
@@ -382,6 +392,37 @@ watch(activeSubView, v => {
 /* 文页保存后无需动树，保留钩子以便将来联动排版页 */
 function handleFrontMatterSaved() {}
 
+/* 窄屏（≤900px）：人员详情由并排栏改为点击人员后侧滑抽屉，行传拼接不自动弹出 */
+const narrowQuery = window.matchMedia('(max-width: 900px)')
+const isNarrow = ref(narrowQuery.matches)
+const detailDrawerOpen = ref(false)
+const onNarrowChange = (e) => {
+  isNarrow.value = e.matches
+  if (!e.matches) detailDrawerOpen.value = false
+}
+onMounted(() => narrowQuery.addEventListener('change', onNarrowChange))
+onUnmounted(() => narrowQuery.removeEventListener('change', onNarrowChange))
+
+const openDetailDrawer = () => {
+  detailDrawerOpen.value = true
+  bioBubbleExpanded.value = false
+}
+
+const closeDetailDrawer = () => {
+  detailDrawerOpen.value = false
+}
+
+const handleSwitchPersonView = () => {
+  activeSubView.value = 'person'
+  if (isNarrow.value && state.selectedPerson) openDetailDrawer()
+}
+
+const handleSwitchFrontMatter = () => {
+  activeSubView.value = 'frontmatter'
+  detailDrawerOpen.value = false
+  bioBubbleExpanded.value = false
+}
+
 // 统一刷新树并触发依赖树内容的计算属性（如「添加始祖」禁用态）
 const refreshTree = (options) => {
   treeDataVersion.value += 1
@@ -395,6 +436,14 @@ const bioBubbleExpanded = ref(false)
 const bioBubbleManuallyClosed = ref(false)
 
 const openBioBubbleManually = () => {
+  // 窄屏下点「行传」才展开行传拼接，同时收起人员抽屉，让族谱树有完整视野
+  if (isNarrow.value) {
+    detailDrawerOpen.value = false
+    const next = !bioBubbleExpanded.value
+    bioBubbleExpanded.value = next
+    bioBubbleManuallyClosed.value = !next
+    return
+  }
   bioBubbleExpanded.value = true
   bioBubbleManuallyClosed.value = false
 }
@@ -1005,7 +1054,13 @@ const handleSelectPerson = (person) => {
   // 树节点是加载时缓存的对象，改挂父母等操作后可能过期：以库内最新数据为准
   const fresh = person && person.id ? GenealogyDB.getPerson(person.id) : null
   actions.setSelectedPerson(fresh || person)
-  // 点开人员详情 → 自动展开行传气泡；但用户手动关闭后保持关闭，直到手动重新打开
+  if (isNarrow.value) {
+    // 窄屏：点人员侧滑出详情，行传拼接不默认出现（需点底部「行传」）
+    bioBubbleExpanded.value = false
+    if (fresh || person) openDetailDrawer()
+    return
+  }
+  // 桌面：点开人员详情 → 自动展开行传气泡；但用户手动关闭后保持关闭，直到手动重新打开
   if ((fresh || person) && !bioBubbleManuallyClosed.value) bioBubbleExpanded.value = true
 }
 
@@ -1067,6 +1122,7 @@ const handlePersonSaved = () => {
 // 人员删除后
 const handlePersonDeleted = () => {
   actions.setSelectedPerson(null)
+  detailDrawerOpen.value = false
   if (treeRef.value) {
     refreshTree()
   }
@@ -1228,8 +1284,9 @@ const ganZhiToSolar = (ganZhiStr) => {
 .import-summary {
   margin: 0 0 var(--space-3);
   padding: var(--space-2) var(--space-3);
-  background: var(--color-neutral-50);
-  border-radius: 6px;
+  background: var(--color-paper);
+  border: 1px solid rgba(196, 148, 100, .3);
+  border-radius: 2px;
   font-size: var(--text-sm);
   line-height: 1.6;
 }
@@ -1274,12 +1331,12 @@ const ganZhiToSolar = (ganZhiStr) => {
   flex-wrap: wrap;
 }
 
-/* 页面级左下悬浮导航：脱离文档流，不占树谱任何空间；两子视图共用，切换不消失 */
+/* 页面级左下悬浮导航：锚定视口左下角，独立于族谱树卡片悬浮；两子视图共用，切换不消失 */
 .view-rail {
-  position: absolute;
-  left: var(--space-4);
-  bottom: var(--space-4);
-  z-index: 21;
+  position: fixed;
+  left: var(--space-5);
+  bottom: var(--space-5);
+  z-index: 30;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -1302,7 +1359,7 @@ const ganZhiToSolar = (ganZhiStr) => {
   background-color: var(--color-paper);
   background-image: var(--xuan-fiber);
   background-blend-mode: multiply;
-  box-shadow: 0 2px 8px rgba(74, 58, 38, .12);
+  box-shadow: 0 4px 16px rgba(74, 58, 38, .16), 0 1px 2px rgba(45, 58, 45, .08);
   font-size: var(--text-xs);
   line-height: 1.2;
   color: var(--color-ink-soft);
@@ -1364,13 +1421,13 @@ const ganZhiToSolar = (ganZhiStr) => {
 
 /* 行传对话气泡：挂在页面层，底部与悬浮导航对齐，宽度随内容自适应但受上限约束 */
 .bio-bubble-panel {
-  position: absolute;
-  left: 64px; /* 悬浮导航（40px 宽 + 16px 左距 + 8px 间距）右侧 */
-  bottom: var(--space-4); /* 底部与导航底部对齐，贴底不再悬空 */
-  z-index: 20;
+  position: fixed;
+  left: 76px; /* 悬浮导航（40px 宽 + 24px 左距 + 12px 间距）右侧 */
+  bottom: var(--space-5); /* 底部与导航底部对齐，贴底不再悬空 */
+  z-index: 29;
   width: max-content; /* 宽度随行传字数自适应 */
   min-width: 240px;
-  max-width: min(460px, calc(100% - 84px)); /* 不超过树区宽度，长文折行后内部滚动 */
+  max-width: min(460px, calc(100vw - 108px)); /* 长文折行后内部滚动，不溢出视口 */
   height: 240px; /* 固定高度，不再随内容拉长 */
   display: flex;
   flex-direction: column;
@@ -1501,24 +1558,111 @@ const ganZhiToSolar = (ganZhiStr) => {
   margin-top: 0; /* 顶部间距由 .main-content 统一给 */
 }
 
-/* 窄屏：改为上下堆叠，树固定高度、详情自然展开 */
+/* 窄屏：侧滑抽屉模式 —— 族谱树占满整幅，人员详情由右侧滑出，行传拼接按需点击 */
 @media (max-width: 900px) {
   .main-content :deep(.el-col) {
-    height: auto;
+    height: 100%;
+    flex: 0 0 100%;
+    max-width: 100%;
+  }
+  .tree-col {
+    height: 100%;
   }
   .tree-wrap {
-    height: 60vh;
-    flex: none;
+    height: 100%;
+    flex: 1;
+  }
+  /* 人员详情抽屉：脱离文档流，默认收在视口右侧之外；点人员侧滑出现 */
+  .detail-col {
+    position: fixed;
+    top: 60px; /* 顶栏高度 */
+    right: 0;
+    bottom: 0;
+    z-index: 40;
+    width: min(88vw, 420px);
+    max-width: min(88vw, 420px);
+    height: auto;
+    padding: var(--space-2) var(--space-2) calc(var(--space-3) + env(safe-area-inset-bottom));
+    box-sizing: border-box;
+    background-color: var(--color-paper);
+    background-image: var(--xuan-fiber);
+    background-blend-mode: multiply;
+    border-left: 1px solid rgba(196, 148, 100, .45);
+    box-shadow: -10px 0 32px rgba(45, 58, 45, .22);
+    transform: translateX(105%);
+    visibility: hidden;
+    pointer-events: none;
+    transition: transform .28s cubic-bezier(.2, .8, .2, 1), visibility .28s;
+  }
+  .detail-col.is-open {
+    transform: translateX(0);
+    visibility: visible;
+    pointer-events: auto;
   }
   .detail-col :deep(.person-editor) {
-    overflow-y: visible;
-    height: auto;
+    height: 100%;
+    overflow-y: auto;
+    margin-top: 0;
+  }
+  /* 抽屉背后的空白遮罩：点击即收起 */
+  .detail-backdrop {
+    position: fixed;
+    inset: 60px 0 0 0;
+    z-index: 35;
+    background: rgba(45, 58, 45, .34);
   }
   /* 窄屏气泡收窄，避免与悬浮导航及右边界冲突 */
   .bio-bubble-panel {
-    left: 56px;
-    max-width: calc(100% - 72px);
+    left: 72px;
+    max-width: calc(100vw - 92px);
   }
+}
+
+/* 手机端查谱：悬浮导航改底部工具条，行传气泡改底部抽屉，不再遮挡树区 */
+@media (max-width: 640px) {
+  .management-page {
+    padding-bottom: 72px; /* 给底部工具条留位 */
+  }
+  .view-rail {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    flex-direction: row;
+    justify-content: center;
+    gap: var(--space-3);
+    padding: var(--space-2) var(--space-3) calc(var(--space-2) + env(safe-area-inset-bottom));
+    background-color: var(--color-paper);
+    background-image: var(--xuan-fiber);
+    background-blend-mode: multiply;
+    border-top: 1px solid rgba(196, 148, 100, .35);
+    box-shadow: 0 -2px 12px rgba(74, 58, 38, .1);
+    z-index: 30;
+  }
+  .rail-btn {
+    width: auto;
+    height: 44px;
+    padding: 0 var(--space-4);
+    flex-direction: row;
+    gap: 4px;
+    font-size: var(--text-sm);
+  }
+  .bio-bubble-panel {
+    position: fixed;
+    left: var(--space-2);
+    right: var(--space-2);
+    bottom: calc(66px + env(safe-area-inset-bottom));
+    width: auto;
+    min-width: 0;
+    max-width: none;
+    height: min(46vh, 320px);
+    border-radius: 2px;
+    box-shadow: 0 -6px 24px rgba(74, 58, 38, .18);
+  }
+  .bio-bubble-panel::before,
+  .bio-bubble-panel::after { display: none; } /* 底部抽屉不再需要尖角 */
+  .bio-bubble-head { border-radius: 2px 2px 0 0; }
+  .bio-bubble-close { font-size: 24px; padding: 0 6px; }
 }
 
 .empty-actions {
@@ -1553,17 +1697,19 @@ const ganZhiToSolar = (ganZhiStr) => {
   gap: 4px;
   width: 100%;
   padding: var(--space-4);
-  border: 1px solid var(--color-neutral-200, #e5e7eb);
-  border-radius: 8px;
-  background: #fff;
+  border: 1px solid rgba(196, 148, 100, .4);
+  border-radius: 2px;
+  background-color: var(--color-paper);
+  background-image: var(--xuan-fiber);
+  background-blend-mode: multiply;
   text-align: left;
   cursor: pointer;
   transition: border-color .15s, background .15s;
   font-family: inherit;
 }
 .open-source-card:hover {
-  border-color: #508674;
-  background: #f3f7f5;
+  border-color: var(--color-cinnabar);
+  background: rgba(196, 148, 100, .12);
 }
 .open-source-card strong {
   font-size: var(--text-base, 14px);
@@ -1571,7 +1717,7 @@ const ganZhiToSolar = (ganZhiStr) => {
 }
 .open-source-card span {
   font-size: var(--text-sm, 13px);
-  color: #508674;
+  color: var(--color-primary);
   word-break: break-all;
 }
 .open-source-card em {

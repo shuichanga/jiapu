@@ -2,11 +2,20 @@
   <div class="person-editor">
     <div class="editor-header">
       <h3 class="section-title">人员信息<span v-if="person" class="header-person"> · {{ person.name }}</span></h3>
-      <div class="header-actions" v-if="person && !readOnly">
-        <el-button type="primary" size="small" @click="handleSave" :loading="saving">保存</el-button>
-        <el-button type="danger" size="small" plain @click="handleDelete" :disabled="!person.id">删除</el-button>
+      <div class="header-right">
+        <div class="header-actions" v-if="person && !readOnly">
+          <el-button type="primary" size="small" @click="handleSave" :loading="saving">保存</el-button>
+          <el-button type="danger" size="small" plain @click="handleDelete" :disabled="!person.id">删除</el-button>
+        </div>
+        <span v-else-if="readOnly" class="readonly-badge">只读</span>
+        <button
+          v-if="closable"
+          type="button"
+          class="drawer-close-btn"
+          aria-label="收起人员信息"
+          @click="$emit('close')"
+        >收起</button>
       </div>
-      <span v-else-if="readOnly" class="readonly-badge">只读</span>
     </div>
 
     <template v-if="person">
@@ -417,10 +426,15 @@ const props = defineProps({
   person: {
     type: Object,
     default: null
+  },
+  // 窄屏侧滑抽屉模式下显示「收起」按钮
+  closable: {
+    type: Boolean,
+    default: false
   }
 })
 
-const emit = defineEmits(['saved', 'deleted', 'view-person', 'preview-change'])
+const emit = defineEmits(['saved', 'deleted', 'view-person', 'preview-change', 'close'])
 
 const { state: storeState } = inject('store')
 const readOnly = computed(() => storeState.readOnly)
@@ -1226,10 +1240,38 @@ const addChildToMother = async (childId) => {
   background-blend-mode: multiply;
 }
 
+.header-right {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-shrink: 0;
+}
+
 .header-actions {
   display: flex;
   gap: var(--space-2);
   flex-shrink: 0;
+}
+
+/* 窄屏侧滑抽屉的「收起」按钮 */
+.drawer-close-btn {
+  min-height: 32px;
+  padding: 0 var(--space-3);
+  border: 1px solid rgba(196, 148, 100, .45);
+  border-radius: 2px;
+  background: var(--color-paper);
+  font-size: var(--text-xs);
+  font-family: "Noto Serif SC", "Source Han Serif SC", "SimSun", serif;
+  letter-spacing: .08em;
+  color: var(--color-cinnabar);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background .18s, border-color .18s;
+}
+
+.drawer-close-btn:hover {
+  background: rgba(166, 58, 46, .08);
+  border-color: var(--color-cinnabar);
 }
 
 .section-title {
@@ -1641,6 +1683,17 @@ const addChildToMother = async (childId) => {
 
 .geocode-btn {
   flex-shrink: 0;
+}
+
+/* 手机端查谱：身份卡与表单控件收紧，避免窄屏横向溢出 */
+@media (max-width: 640px) {
+  .identity-grid { gap: var(--space-3); }
+  .identity-photo { flex: 0 0 110px; }
+  .photo-container { width: 110px; height: 148px; }
+  .identity-fields { min-width: 0; }
+  .generation-field .el-input-number { width: 96px; }
+  .bio-map-row dt { flex: 0 0 72px; }
+  .editor-header { padding-bottom: var(--space-2); }
 }
 
 .coord-hint {

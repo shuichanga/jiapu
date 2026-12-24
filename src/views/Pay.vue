@@ -317,8 +317,8 @@ onUnmounted(stopPolling)
 }
 
 .pay-method.active {
-  border-color: var(--color-primary, #4a8b6f);
-  background: #f0f7f4;
+  border-color: var(--color-primary);
+  background: rgba(196, 148, 100, .12);
 }
 
 .pay-method.disabled {
@@ -371,7 +371,7 @@ onUnmounted(stopPolling)
 }
 
 .pay-actions :deep(.el-checkbox__label a) {
-  color: var(--color-primary, #4a8b6f);
+  color: var(--color-primary);
 }
 
 .action-buttons {

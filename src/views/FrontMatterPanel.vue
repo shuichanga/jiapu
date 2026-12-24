@@ -358,22 +358,41 @@ defineExpose({ load })
   gap: var(--space-4);
 }
 
+/* 谱首文页：与全站古籍书页一致，宣纸底 + 纤维 + 赭石界行 */
 .fm-side {
+  position: relative;
   width: 150px;
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
   padding: var(--space-3);
-  background: var(--color-neutral-50);
-  border-radius: var(--border-radius-md, 8px);
-  border: 1px solid var(--color-neutral-200);
+  background-color: var(--color-paper);
+  background-image: var(--xuan-fiber),
+    repeating-linear-gradient(90deg, transparent 0 28px, rgba(160, 138, 108, .028) 28px 29px);
+  background-blend-mode: multiply, normal;
+  border-radius: 2px;
+  box-shadow: 0 2px 4px rgba(74, 58, 38, .06), 0 14px 30px -14px rgba(74, 58, 38, .22);
+}
+
+.fm-side::before,
+.fm-bookinfo::before,
+.fm-item::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: linear-gradient(90deg, rgba(196, 148, 100, .42), rgba(196, 148, 100, .12) 45%, transparent 80%);
+  pointer-events: none;
 }
 
 .fm-side-title {
   font-size: var(--text-sm);
-  font-weight: 500;
-  color: var(--color-neutral-700);
+  font-weight: 600;
+  font-family: "Noto Serif SC", "Source Han Serif SC", "SimSun", serif;
+  color: var(--color-ink);
   padding: var(--space-2);
 }
 
@@ -393,7 +412,7 @@ defineExpose({ load })
 }
 
 .fm-kind:hover {
-  background: var(--color-neutral-100);
+  background: rgba(196, 148, 100, .14);
 }
 
 .fm-kind.active {
@@ -421,27 +440,44 @@ defineExpose({ load })
 }
 
 .fm-main-title {
-  font-size: 15px;
-  font-weight: 500;
-  color: var(--color-neutral-900);
+  font-size: var(--text-lg);
+  font-weight: 600;
+  font-family: "Noto Serif SC", "Source Han Serif SC", "SimSun", serif;
+  color: var(--color-ink);
+}
+
+/* 标题前朱砂小签，与全站章节标题一致 */
+.fm-main-title::before {
+  content: "";
+  display: inline-block;
+  width: 5px;
+  height: 18px;
+  margin-right: 10px;
+  background: var(--color-cinnabar);
+  border-radius: 1px;
+  vertical-align: -2px;
 }
 
 .fm-hint {
   margin: 0 0 var(--space-4);
   font-size: var(--text-sm);
-  color: var(--color-neutral-600);
+  color: var(--color-ink-soft);
   line-height: 1.6;
 }
 
-/* 族谱信息单例表单：卡片包裹，字段两列网格排布 */
+/* 族谱信息单例表单：宣纸书页卡片，字段两列网格排布 */
 .fm-bookinfo {
+  position: relative;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-4) var(--space-3);
   padding: var(--space-4);
-  border: 1px solid var(--color-neutral-200);
-  border-radius: var(--border-radius-md, 8px);
-  background: var(--color-surface-solid, #fff);
+  border-radius: 2px;
+  background-color: var(--color-paper);
+  background-image: var(--xuan-fiber),
+    repeating-linear-gradient(90deg, transparent 0 28px, rgba(160, 138, 108, .028) 28px 29px);
+  background-blend-mode: multiply, normal;
+  box-shadow: 0 2px 4px rgba(74, 58, 38, .06), 0 14px 30px -14px rgba(74, 58, 38, .22);
 }
 
 @media (max-width: 700px) {
@@ -454,17 +490,22 @@ defineExpose({ load })
   padding: var(--space-6);
   text-align: center;
   font-size: var(--text-sm);
-  color: var(--color-neutral-500);
-  border: 1px dashed var(--color-neutral-300);
-  border-radius: var(--border-radius-md, 8px);
+  color: var(--color-ink-muted);
+  border: 1px dashed rgba(196, 148, 100, .45);
+  border-radius: 2px;
+  background: var(--color-paper);
 }
 
 .fm-item {
+  position: relative;
   padding: var(--space-4);
   margin-bottom: var(--space-3);
-  border: 1px solid var(--color-neutral-200);
-  border-radius: var(--border-radius-md, 8px);
-  background: var(--color-surface-solid, #fff);
+  border-radius: 2px;
+  background-color: var(--color-paper);
+  background-image: var(--xuan-fiber),
+    repeating-linear-gradient(90deg, transparent 0 28px, rgba(160, 138, 108, .028) 28px 29px);
+  background-blend-mode: multiply, normal;
+  box-shadow: 0 2px 4px rgba(74, 58, 38, .06), 0 14px 30px -14px rgba(74, 58, 38, .22);
 }
 
 .fm-item-head {

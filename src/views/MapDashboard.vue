@@ -47,7 +47,7 @@
           </button>
           <span class="toolbar-divider"></span>
           <button
-            class="toolbar-btn"
+            class="toolbar-btn pick-toolbar-btn"
             :class="{ active: pickMode }"
             @click="togglePickMode"
           >
@@ -142,7 +142,12 @@ let mapClickHandler = null
 let satelliteLayer = null
 let standardLayer = null
 
+function handleWindowResize() {
+  if (mapInstance) mapInstance.resize()
+}
+
 onMounted(() => {
+  window.addEventListener('resize', handleWindowResize)
   if (!GenealogyDB.isLoaded()) {
     dbReady.value = false
     return
@@ -409,6 +414,7 @@ function showDetailDialog(person) {
 }
 
 onUnmounted(() => {
+  window.removeEventListener('resize', handleWindowResize)
   disableMapClick()
   if (mapInstance) {
     mapInstance.destroy()
@@ -420,6 +426,7 @@ onUnmounted(() => {
 <style scoped>
 .map-dashboard-page {
   height: calc(100vh - 60px);
+  height: calc(100svh - 60px);
   display: flex;
   flex-direction: column;
   max-width: 1400px;
@@ -432,14 +439,17 @@ onUnmounted(() => {
   display: flex;
   gap: var(--space-4);
   height: calc(100vh - 100px);
+  height: calc(100svh - 100px);
   min-height: 500px;
 }
 
 .map-sidebar {
   width: 280px;
-  background: var(--color-surface-glass);
-  border: 1px solid #e5e7eb;
-  border-radius: 8px;
+  background-color: var(--color-paper);
+  background-image: var(--xuan-fiber);
+  background-blend-mode: multiply;
+  border: 1px solid rgba(196, 148, 100, .35);
+  border-radius: 2px;
   display: flex;
   flex-direction: column;
 }
@@ -463,23 +473,25 @@ onUnmounted(() => {
 }
 
 .list-item:hover {
-  background-color: #f3f4f6;
+  background-color: rgba(196, 148, 100, .1);
 }
 
 .list-item.active {
-  background-color: #e8f5f0;
+  background-color: rgba(196, 148, 100, .16);
+  box-shadow: inset 2px 0 0 var(--color-cinnabar);
 }
 
 .item-name {
   font-size: var(--text-base);
   font-weight: 600;
-  color: #111827;
+  font-family: "Noto Serif SC", "Source Han Serif SC", "SimSun", serif;
+  color: var(--color-ink);
   display: block;
 }
 
 .item-address {
   font-size: var(--text-sm);
-  color: #6b7280;
+  color: var(--color-ink-muted);
   display: block;
   margin-top: var(--space-1);
   overflow: hidden;
@@ -500,9 +512,9 @@ onUnmounted(() => {
 
 .map-container {
   flex: 1;
-  border-radius: 8px;
+  border-radius: 2px;
   overflow: hidden;
-  border: 1px solid #e5e7eb;
+  border: 1px solid rgba(196, 148, 100, .35);
   position: relative;
 }
 
@@ -514,37 +526,40 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   gap: var(--space-1);
-  background: var(--color-surface-glass);
-  border-radius: 8px;
+  background-color: var(--color-paper);
+  background-image: var(--xuan-fiber);
+  background-blend-mode: multiply;
+  border: 1px solid rgba(196, 148, 100, .4);
+  border-radius: 2px;
   padding: var(--space-1);
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+  box-shadow: 0 2px 8px rgba(74, 58, 38, .14);
 }
 
 .toolbar-btn {
   border: none;
   background: transparent;
   padding: var(--space-2) var(--space-3);
-  border-radius: 6px;
+  border-radius: 2px;
   font-size: var(--text-sm);
-  color: #374151;
+  color: var(--color-ink);
   cursor: pointer;
   transition: background-color 0.2s;
   white-space: nowrap;
 }
 
 .toolbar-btn:hover {
-  background-color: #f3f4f6;
+  background-color: rgba(196, 148, 100, .14);
 }
 
 .toolbar-btn.active {
-  background-color: #ef4444;
+  background-color: var(--color-cinnabar);
   color: white;
 }
 
 .toolbar-divider {
   width: 1px;
   height: 20px;
-  background-color: #e5e7eb;
+  background-color: rgba(196, 148, 100, .35);
 }
 
 :deep(.map-container .amap-container) {
@@ -553,7 +568,7 @@ onUnmounted(() => {
 }
 
 .map-container.pick-mode {
-  border-color: #ef4444;
+  border-color: var(--color-cinnabar);
 }
 
 .map-container.pick-mode::after {
@@ -562,10 +577,10 @@ onUnmounted(() => {
   top: var(--space-2);
   left: 50%;
   transform: translateX(-50%);
-  background: #ef4444;
+  background: var(--color-cinnabar);
   color: white;
   padding: var(--space-1) var(--space-4);
-  border-radius: 20px;
+  border-radius: 2px;
   font-size: var(--text-sm);
   z-index: 1000;
   pointer-events: none;
@@ -582,8 +597,9 @@ onUnmounted(() => {
 }
 
 .picked-info {
-  background: #f9fafb;
-  border-radius: 8px;
+  background: var(--color-paper);
+  border: 1px solid rgba(196, 148, 100, .3);
+  border-radius: 2px;
   padding: var(--space-3);
   margin-bottom: var(--space-4);
 }
@@ -612,7 +628,7 @@ onUnmounted(() => {
   padding: var(--space-2) var(--space-3);
   cursor: pointer;
   transition: background-color 0.2s;
-  border-bottom: 1px solid #f3f4f6;
+  border-bottom: 1px solid rgba(196, 148, 100, .18);
 }
 
 .person-option:last-child {
@@ -620,17 +636,17 @@ onUnmounted(() => {
 }
 
 .person-option:hover {
-  background-color: #f9fafb;
+  background-color: rgba(196, 148, 100, .1);
 }
 
 .person-option.selected {
-  background-color: #e8f5f0;
+  background-color: rgba(196, 148, 100, .16);
 }
 
 .person-name {
   flex: 1;
   font-size: var(--text-sm);
-  color: #111827;
+  color: var(--color-ink);
 }
 
 .person-gen {
@@ -662,7 +678,7 @@ onUnmounted(() => {
 
 :deep(.marker-tooltip strong) {
   font-size: var(--text-base);
-  color: #111827;
+  color: var(--color-ink);
 }
 
 :deep(.marker-tooltip p) {
@@ -681,7 +697,7 @@ onUnmounted(() => {
 :deep(.marker-detail h3) {
   font-size: var(--text-lg);
   font-weight: 600;
-  color: #111827;
+  color: var(--color-ink);
   margin: 0 0 var(--space-3);
 }
 
@@ -702,6 +718,47 @@ onUnmounted(() => {
 }
 
 :deep(.marker-detail td:last-child) {
-  color: #111827;
+  color: var(--color-ink);
+}
+
+/* 手机端阅读：地图置顶占主视野，人员清单下沉为横向可滑动卡片；隐藏选点编辑入口 */
+@media (max-width: 768px) {
+  .map-dashboard-page { padding: var(--space-2); }
+  .map-content {
+    flex-direction: column-reverse;
+    height: 100%;
+    min-height: 0;
+    gap: var(--space-2);
+  }
+  .map-container { flex: 1 1 auto; min-height: 46vh; }
+  .map-sidebar { flex: 0 0 auto; width: 100%; }
+  .sidebar-search { padding: var(--space-2); border-bottom: 1px solid rgba(196, 148, 100, .24); }
+  .sidebar-list {
+    display: flex;
+    gap: var(--space-2);
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding: var(--space-2);
+    scrollbar-width: none;
+  }
+  .sidebar-list::-webkit-scrollbar { display: none; }
+  .list-item {
+    flex: 0 0 auto;
+    width: 148px;
+    padding: var(--space-2) var(--space-3);
+    border: 1px solid rgba(196, 148, 100, .28);
+    border-radius: 2px;
+  }
+  .list-item.active {
+    border-color: rgba(166, 58, 46, .5);
+  }
+  .item-name { font-size: var(--text-sm); }
+  .item-address { font-size: 12px; }
+  .empty-hint { padding: var(--space-3); }
+  .map-toolbar { top: var(--space-2); right: var(--space-2); }
+  .toolbar-btn { min-height: 40px; padding: 0 var(--space-3); }
+  .pick-toolbar-btn, .toolbar-divider { display: none; }
+  :deep(.pick-dialog) { max-height: 70vh; }
+  .person-list { max-height: 40vh; }
 }
 </style>

@@ -29,7 +29,7 @@
 
 | 点键 | 默认值 | 说明 |
 |---|---|---|
-| `assets.bg` | /images/zupuBJ-1.gif | Hero 背景图 |
+| `assets.bg` | /images/herobg.webp | Hero 背景；填 `.mp4`/`.webm` 时仅桌面端播放视频，移动端与「减少动态效果」回退 herobg.webp |
 | `yuanyuan.bg` | /images/jiazuyuanyan.webp | 渊源区配图（home.origin.image 留空时回退到此） |
 | `yuanyuan.text` | 见代码 | 渊源摘要（默认可见段） |
 | `yuanyuan.more` | 见代码 | 渊源展开段（点「了解更多」后出现） |

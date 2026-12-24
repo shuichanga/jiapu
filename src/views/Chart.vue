@@ -42,6 +42,7 @@ const handleRefresh = () => {
 <style scoped>
 .chart-page {
   height: calc(100vh - 60px);
+  height: calc(100svh - 60px);
   display: flex;
   flex-direction: column;
   max-width: 1400px;

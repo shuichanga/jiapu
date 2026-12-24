@@ -86,6 +86,11 @@ const submitRegister = () => doAuth(regForm, regFormRef.value, true)
     class="login-dialog"
     :show-close="false"
   >
+    <!-- 手机端用顶部标签切换登录/注册，替代桌面端的左右滑层 -->
+    <nav class="auth-mobile-tabs" aria-label="登录或注册">
+      <button type="button" :class="{ active: !isRegister }" @click="mode = 'login'">登录</button>
+      <button type="button" :class="{ active: isRegister }" @click="mode = 'register'">注册</button>
+    </nav>
     <div class="auth-container" :class="{ register: isRegister }">
 
       <!-- 左：登录表单（注册态整体滑出右侧） -->
@@ -242,11 +247,13 @@ const submitRegister = () => doAuth(regForm, regFormRef.value, true)
   z-index: 2;
 }
 
-/* 注册面板：默认隐藏（白底不透明，滑入后盖住滑出的登录表单），隐藏时不拦截交互 */
+/* 注册面板：默认隐藏（宣纸底不透明，滑入后盖住滑出的登录表单），隐藏时不拦截交互 */
 .auth-register {
   z-index: 1;
   opacity: 0;
-  background: var(--color-surface-solid);
+  background-color: var(--color-paper);
+  background-image: var(--xuan-fiber);
+  background-blend-mode: multiply;
   pointer-events: none;
 }
 
@@ -432,13 +439,44 @@ const submitRegister = () => doAuth(regForm, regFormRef.value, true)
   border-radius: 999px;
 }
 
+.auth-mobile-tabs { display: none; }
+
 @media (max-width: 640px) {
-  .auth-container {
-    height: 440px;
+  .auth-mobile-tabs {
+    display: flex;
+    border-bottom: 1px solid rgba(196, 148, 100, .28);
+  }
+  .auth-mobile-tabs button {
+    flex: 1;
+    min-height: 46px;
+    border: none;
+    background: transparent;
+    font-family: "Noto Serif SC", "Source Han Serif SC", "SimSun", serif;
+    font-size: var(--text-base);
+    color: var(--color-ink-soft);
+    cursor: pointer;
+  }
+  .auth-mobile-tabs button.active {
+    color: var(--color-cinnabar);
+    font-weight: 600;
+    box-shadow: inset 0 -2px 0 var(--color-cinnabar);
   }
 
+  .auth-container { height: auto; min-height: 360px; }
+  /* 窄屏不再左右滑动：当前表单全宽显示，隐藏提示滑层 */
   .auth-form {
-    padding: var(--space-5);
+    position: relative;
+    width: 100%;
+    height: auto;
+    padding: var(--space-5) var(--space-4);
+    opacity: 1;
+    transform: none;
+    pointer-events: auto;
   }
+  .auth-form.auth-register,
+  .auth-container.register .auth-login { display: none; }
+  .auth-container.register .auth-register { display: flex; }
+  .auth-overlay { display: none; }
+  .auth-submit { min-height: 44px; }
 }
 </style>

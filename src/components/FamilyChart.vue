@@ -9,7 +9,8 @@
         <el-button size="small" @click="zoomOut">
           <el-icon><Minus /></el-icon>
         </el-button>
-        <el-button size="small" @click="fitView">重置</el-button>
+        <el-button size="small" class="mobile-only-btn" @click="fitView">全览</el-button>
+        <el-button size="small" @click="resetView">重置</el-button>
         <el-button type="primary" size="small" @click="$emit('open-db')">
           <el-icon><FolderOpened /></el-icon>
           打开数据库
@@ -30,6 +31,10 @@
       @mousemove="onMouseMove"
       @mouseup="onMouseUp"
       @mouseleave="onMouseUp"
+      @touchstart="onTouchStart"
+      @touchmove.prevent="onTouchMove"
+      @touchend="onTouchEnd"
+      @touchcancel="onTouchEnd"
     >
       <div v-if="!hasData" class="chart-empty">{{ emptyReason || '请先打开数据库' }}</div>
       <div v-else class="dx-world" :style="worldStyle">
@@ -123,7 +128,7 @@
 </template>
 
 <script setup>
-import { ref, computed, inject, onMounted, nextTick } from 'vue'
+import { ref, computed, inject, onMounted, onUnmounted, nextTick } from 'vue'
 import { useRouter } from 'vue-router'
 import { Plus, Minus, FolderOpened, Refresh } from '@element-plus/icons-vue'
 import { GenealogyDB } from '../utils/db'
@@ -580,9 +585,9 @@ async function renderChartInner() {
   worldH.value = h
   hasData.value = count > 0
   await nextTick()
-  fitView()
+  resetView()
   /* 字体加载/布局稳定后二次校准居中 */
-  requestAnimationFrame(() => fitView())
+  requestAnimationFrame(() => resetView())
 }
 
 /* ---- 视图交互：wheel 缩放（围绕指针）+ 拖拽平移 ---- */
@@ -653,9 +658,105 @@ function onMouseUp() {
   dragging = false
 }
 
+/* ---- 触屏阅读：单指平移、双指捏合缩放（touch-action: none 交给画布接管） ---- */
+let touchLastDist = 0
+let touchLastScale = 1
+
+function touchPoint(e, idx = 0) {
+  const rect = viewportRef.value.getBoundingClientRect()
+  return { x: e.touches[idx].clientX - rect.left, y: e.touches[idx].clientY - rect.top }
+}
+
+function onTouchStart(e) {
+  if (e.touches.length === 1) {
+    const p = touchPoint(e)
+    dragging = true
+    dragMoved = false
+    startX = p.x
+    startY = p.y
+    startTx = tx.value
+    startTy = ty.value
+  } else if (e.touches.length === 2) {
+    const a = touchPoint(e, 0)
+    const b = touchPoint(e, 1)
+    touchLastDist = Math.hypot(a.x - b.x, a.y - b.y) || 1
+    touchLastScale = scale.value
+    dragging = false
+    dragMoved = true /* 捏合结束后不误触珠面点击 */
+  }
+}
+
+function onTouchMove(e) {
+  if (e.touches.length === 1 && dragging) {
+    const p = touchPoint(e)
+    if (Math.abs(p.x - startX) + Math.abs(p.y - startY) > 5) dragMoved = true
+    tx.value = startTx + (p.x - startX)
+    ty.value = startTy + (p.y - startY)
+  } else if (e.touches.length === 2) {
+    const a = touchPoint(e, 0)
+    const b = touchPoint(e, 1)
+    const dist = Math.hypot(a.x - b.x, a.y - b.y) || 1
+    const s1 = Math.min(3, Math.max(0.15, touchLastScale * (dist / touchLastDist)))
+    const cx = (a.x + b.x) / 2
+    const cy = (a.y + b.y) / 2
+    tx.value = cx - ((cx - tx.value) * s1) / scale.value
+    ty.value = cy - ((cy - ty.value) * s1) / scale.value
+    scale.value = s1
+    touchLastDist = dist
+    touchLastScale = s1
+  }
+}
+
+function onTouchEnd(e) {
+  /* 双指松开一根后，剩余手指无缝接管单指平移 */
+  if (e.touches.length === 1 && !dragging) {
+    const p = touchPoint(e)
+    dragging = true
+    startX = p.x
+    startY = p.y
+    startTx = tx.value
+    startTy = ty.value
+  } else if (e.touches.length === 0) {
+    dragging = false
+  }
+}
+
+function isNarrow() {
+  return window.innerWidth <= 640
+}
+
+/* 手机端初始/重置：以可读倍率聚焦始祖，而非缩到全树小字；「全览」按钮才做整树 fit */
+function focusRoot() {
+  if (!viewportRef.value || !hasData.value) return
+  const rect = viewportRef.value.getBoundingClientRect()
+  const s = Math.min(1, Math.max(0.72, rect.width / 460))
+  scale.value = s
+  const rootX = pearls.value.length ? pearls.value[0].x + 30 : worldW.value / 2
+  const rawTx = rect.width / 2 - rootX * s
+  tx.value = worldW.value * s <= rect.width
+    ? (rect.width - worldW.value * s) / 2
+    : Math.min(24, Math.max(rect.width - worldW.value * s - 24, rawTx))
+  ty.value = 32
+}
+
+function resetView() {
+  if (isNarrow()) focusRoot()
+  else fitView()
+}
+
+function onWindowResize() {
+  if (!hasData.value) return
+  resetView()
+}
+
 /* 库更换/数据更新后由父组件调用 reload()（组件随 dbLoaded 重挂时 onMounted 自会渲染） */
 onMounted(() => {
   renderChart()
+  window.addEventListener('resize', onWindowResize)
+})
+
+onUnmounted(() => {
+  window.removeEventListener('resize', onWindowResize)
 })
 
 defineExpose({ reload: renderChart })
@@ -713,7 +814,10 @@ defineExpose({ reload: renderChart })
   position: relative;
   background: var(--dx-paper);
   cursor: grab;
+  touch-action: none; /* 触屏由画布接管：单指平移、双指捏合，不触发页面滚动/缩放 */
 }
+
+.mobile-only-btn { display: none; }
 
 .chart-viewport:active {
   cursor: grabbing;
@@ -969,5 +1073,35 @@ defineExpose({ reload: renderChart })
 
 .dx-card-foot .el-button {
   margin-left: 0 !important;
+}
+
+/* 手机端阅读：头部控件紧凑换行，人员卡改底部抽屉，便于单手查看行传 */
+@media (max-width: 640px) {
+  .family-chart {
+    padding: var(--space-3);
+    border-radius: 2px;
+    margin-top: var(--space-2);
+  }
+  .chart-header { flex-wrap: wrap; gap: var(--space-2); }
+  .chart-controls { flex-wrap: wrap; }
+  .chart-controls .el-button { min-height: 38px; padding: 0 10px; }
+  .mobile-only-btn { display: inline-flex; }
+  .chart-viewport { min-height: calc(100svh - 190px); }
+  .dx-card {
+    top: auto;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    width: 100%;
+    max-width: none;
+    max-height: 72%;
+    border: none;
+    border-top: 2px solid rgba(196, 148, 100, .5);
+    border-radius: 2px;
+    box-shadow: 0 -6px 24px rgba(74, 58, 38, .2);
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .dx-card-close { font-size: 24px; padding: 0 8px; }
+  .dx-card-foot .el-button { min-height: 40px; width: 100%; }
 }
 </style>

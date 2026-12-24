@@ -327,7 +327,7 @@ onUnmounted(teardown)
   height: calc(100vh - 60px);
   display: flex;
   flex-direction: column;
-  background: var(--color-neutral-50);
+  background: transparent; /* 透出全局宣纸底与远山，不再用冷白覆盖 */
 }
 
 .page-main {
