@@ -26,6 +26,7 @@
     <div
       ref="viewportRef"
       class="chart-viewport"
+      :class="{ 'card-open': !!cardMeta }"
       @wheel.prevent="onWheel"
       @mousedown="onMouseDown"
       @mousemove="onMouseMove"
@@ -79,7 +80,15 @@
 
       <!-- 人员信息卡：固定在画布右侧，完整基本信息 + 行传（bioText 由适配层拼好）
            阻止 wheel/mousedown 冒泡，避免画布缩放与拖拽接管卡片内滚动和点击 -->
-      <aside v-if="cardMeta" class="dx-card" @wheel.stop @mousedown.stop>
+      <aside
+        v-if="cardMeta"
+        class="dx-card"
+        @wheel.stop
+        @mousedown.stop
+        @touchstart.stop
+        @touchmove.stop
+        @touchend.stop
+      >
         <header class="dx-card-head">
           <h4 class="dx-card-name">{{ cardMeta.name }}</h4>
           <span v-if="cardMeta.z || cardMeta.hao" class="dx-card-z">
@@ -826,6 +835,10 @@ defineExpose({ reload: renderChart })
 .chart-viewport:active {
   cursor: grabbing;
 }
+/* 详情卡展开时解除画布的 touch-action:none，交给卡片内部纵向滚动 */
+.chart-viewport.card-open {
+  touch-action: auto;
+}
 
 .chart-empty {
   position: absolute;
@@ -974,10 +987,13 @@ defineExpose({ reload: renderChart })
   max-width: calc(100% - var(--space-6));
   display: flex;
   flex-direction: column;
-  background: var(--color-surface-glass);
-  border: 1px solid var(--color-neutral-300);
-  border-radius: 8px;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+  background-color: var(--color-paper);
+  background-image: var(--xuan-fiber);
+  background-blend-mode: multiply;
+  border: 1px solid rgba(196, 148, 100, .4);
+  border-radius: 2px;
+  box-shadow: 0 8px 28px rgba(74, 58, 38, .18);
+  touch-action: pan-y;
   z-index: 10;
 }
 
@@ -1022,6 +1038,7 @@ defineExpose({ reload: renderChart })
   flex: 1;
   min-height: 0;
   overflow-y: auto;
+  touch-action: pan-y;
   padding: var(--space-3);
 }
 

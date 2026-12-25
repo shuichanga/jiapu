@@ -7,10 +7,13 @@
           <span>{{ siteConfig.copy.siteName }}</span>
         </h1>
         <el-menu
+          ref="menuRef"
           mode="horizontal"
+          menu-trigger="click"
           :router="true"
           :default-active="activeMenu"
           class="header-menu"
+          @select="closeHeaderMenuPopup"
         >
           <el-menu-item index="/">首页</el-menu-item>
           <el-menu-item index="/management">族谱管理</el-menu-item>
@@ -87,7 +90,7 @@
 </template>
 
 <script setup>
-import { computed, provide, ref, onMounted } from 'vue'
+import { computed, provide, ref, onMounted, watch, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { useStore } from './utils/store'
@@ -98,7 +101,17 @@ import LoginDialog from './components/LoginDialog.vue'
 
 const route = useRoute()
 const router = useRouter()
+const menuRef = ref(null)
 const activeMenu = computed(() => route.path)
+
+/* 触屏下折叠菜单「...」选中某项跳转后，浮层有时会保持展开；主动收起 */
+function closeHeaderMenuPopup() {
+  menuRef.value?.close('sub-menu-more')
+}
+watch(() => route.fullPath, () => {
+  closeHeaderMenuPopup()
+  nextTick(closeHeaderMenuPopup)
+})
 /* 页脚共用范围：首页与打印服务页；no-footer 判断与页脚显隐同步 */
 const showFooter = computed(() => route.path === '/' || route.path === '/pricing')
 /* 页脚「关于我们」按行拆分，内容由设置表格 copy.about 覆盖 */

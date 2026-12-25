@@ -320,15 +320,43 @@ html { scrollbar-color: #b88476 #efe7de; }
   border-color: rgba(196, 148, 100, .32);
 }
 /* 浅色气泡 / Popover：宣纸底 + 赭石细边 */
-.el-popper.is-light, .el-popover.el-popper {
+.el-popper.is-light, .el-popper.is-pure, .el-popover.el-popper {
   background: var(--color-paper);
   border: 1px solid rgba(196, 148, 100, .35);
   border-radius: 3px;
 }
 .el-popper.is-light .el-popper__arrow::before,
+.el-popper.is-pure .el-popper__arrow::before,
 .el-popover.el-popper .el-popper__arrow::before {
   background: var(--color-paper);
   border-color: rgba(196, 148, 100, .35);
+}
+
+/* 移动端水平菜单折叠按钮「...」与弹出层：宣纸底 + 纤维 + 赭石细边 */
+.el-menu--horizontal .el-sub-menu > .el-sub-menu__title {
+  background-color: var(--color-paper) !important;
+  background-image: var(--xuan-fiber);
+  background-blend-mode: multiply;
+  border-bottom: none !important;
+  color: var(--color-ink);
+}
+.el-menu--popup, .el-popper.is-pure .el-menu--popup {
+  background-color: var(--color-paper);
+  background-image: var(--xuan-fiber);
+  background-blend-mode: multiply;
+  border: 1px solid rgba(196, 148, 100, .35);
+  border-radius: 2px;
+  box-shadow: 0 8px 24px rgba(74, 58, 38, .14);
+}
+.el-menu--popup .el-menu-item {
+  background-color: transparent !important;
+  color: var(--color-ink);
+  font-family: "Noto Serif SC", "Source Han Serif SC", "SimSun", serif;
+}
+.el-menu--popup .el-menu-item:hover,
+.el-menu--popup .el-menu-item.is-active {
+  background: rgba(196, 148, 100, .14);
+  color: var(--color-ink);
 }
 
 /* 下拉与输入框：保持纯白高对比，只收圆角、换暖灰细边 */
