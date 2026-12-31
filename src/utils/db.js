@@ -43,6 +43,7 @@ function runCreateTables(target) {
       bio TEXT,
       photo_path TEXT,
       shang INTEGER DEFAULT 0,
+      heir_note TEXT,
       created_at TEXT DEFAULT (datetime('now')),
       updated_at TEXT DEFAULT (datetime('now')),
       FOREIGN KEY (father_id) REFERENCES persons(id),
@@ -1352,7 +1353,8 @@ export const GenealogyDB = {
         { name: 'shang', sql: 'ALTER TABLE persons ADD COLUMN shang INTEGER DEFAULT 0' },
         { name: 'bf_id', sql: 'ALTER TABLE persons ADD COLUMN bf_id TEXT' },
         { name: 'bf_rank', sql: 'ALTER TABLE persons ADD COLUMN bf_rank TEXT' },
-        { name: 'jt_id', sql: 'ALTER TABLE persons ADD COLUMN jt_id TEXT' }
+        { name: 'jt_id', sql: 'ALTER TABLE persons ADD COLUMN jt_id TEXT' },
+        { name: 'heir_note', sql: 'ALTER TABLE persons ADD COLUMN heir_note TEXT' }
       ]
 
       let lifeStatusAdded = false
@@ -1412,8 +1414,8 @@ export const GenealogyDB = {
     const now = new Date().toISOString()
 
     db.run(`
-      INSERT INTO persons (id, name, hui, gender, generation, birth_date, death_date, life_status, age_at_death, burial_place, tomb_address, tomb_lng, tomb_lat, zibei, zi, hao, 排行, father_id, mother_id, bf_id, bf_rank, jt_id, parent_relationship, family_relationship, occupation, official_title, education, achievements, evaluation, bio, photo_path, shang, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO persons (id, name, hui, gender, generation, birth_date, death_date, life_status, age_at_death, burial_place, tomb_address, tomb_lng, tomb_lat, zibei, zi, hao, 排行, father_id, mother_id, bf_id, bf_rank, jt_id, parent_relationship, family_relationship, occupation, official_title, education, achievements, evaluation, bio, photo_path, shang, heir_note, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `, [
       id,
       person.name || null,
@@ -1447,6 +1449,7 @@ export const GenealogyDB = {
       person.bio || null,
       person.photo_path || null,
       person.shang ? 1 : 0,
+      person.heir_note || null,
       now,
       now
     ])
@@ -1463,7 +1466,7 @@ export const GenealogyDB = {
 
     db.run(`
       UPDATE persons
-      SET name = ?, hui = ?, gender = ?, generation = ?, birth_date = ?, death_date = ?, life_status = ?, age_at_death = ?, burial_place = ?, tomb_address = ?, tomb_lng = ?, tomb_lat = ?, zibei = ?, zi = ?, hao = ?, 排行 = ?, father_id = ?, mother_id = ?, bf_id = ?, bf_rank = ?, jt_id = ?, parent_relationship = ?, family_relationship = ?, occupation = ?, official_title = ?, education = ?, achievements = ?, evaluation = ?, bio = ?, photo_path = ?, shang = ?, updated_at = ?
+      SET name = ?, hui = ?, gender = ?, generation = ?, birth_date = ?, death_date = ?, life_status = ?, age_at_death = ?, burial_place = ?, tomb_address = ?, tomb_lng = ?, tomb_lat = ?, zibei = ?, zi = ?, hao = ?, 排行 = ?, father_id = ?, mother_id = ?, bf_id = ?, bf_rank = ?, jt_id = ?, parent_relationship = ?, family_relationship = ?, occupation = ?, official_title = ?, education = ?, achievements = ?, evaluation = ?, bio = ?, photo_path = ?, shang = ?, heir_note = ?, updated_at = ?
       WHERE id = ?
     `, [
       person.name || null,
@@ -1497,6 +1500,7 @@ export const GenealogyDB = {
       person.bio || null,
       person.photo_path || null,
       person.shang ? 1 : 0,
+      person.heir_note || null,
       now,
       id
     ])
@@ -1536,6 +1540,35 @@ export const GenealogyDB = {
     }
     stmt.free()
     return persons
+  },
+
+  /* 按关键词搜索人员：谱名/名讳/字/号/字辈/葬地/墓地地址/履历。
+   * 数据量千级以内，直接内存过滤即可；命中项附带父名，便于结果列表区分同名。 */
+  searchPersons(keyword) {
+    const kw = String(keyword || '').trim().toLowerCase()
+    if (!kw) return []
+    const persons = this.getAllPersons()
+    const nameById = new Map(persons.map(p => [String(p.id), p.name]))
+    const FIELDS = [
+      ['name', '谱名'], ['hui', '名讳'], ['zi', '字'], ['hao', '号'],
+      ['zibei', '字辈'], ['burial_place', '葬地'], ['tomb_address', '墓地地址'], ['bio', '履历']
+    ]
+    const out = []
+    persons.forEach(p => {
+      for (const [key, label] of FIELDS) {
+        const v = p[key]
+        if (v && String(v).toLowerCase().includes(kw)) {
+          out.push({
+            ...p,
+            matchField: key,
+            matchLabel: label,
+            father_name: p.father_id ? (nameById.get(String(p.father_id)) || '') : ''
+          })
+          return   // 一人只出一条，按优先级取首个命中的字段
+        }
+      }
+    })
+    return out
   },
 
   // 查询全部亲子关系（吊线图等全量视图一次取数用）

@@ -263,6 +263,32 @@
               </div>
             </template>
             <p v-else class="group-hint">保存人员后，可在此维护配偶与子女信息。</p>
+
+            <!-- 后裔注：仅对族谱树中无子女者生效——无子女无配偶默认注「无嗣」，可改为「后裔不详」等 -->
+            <el-form-item>
+              <template #label>
+                <span class="label-with-help">后裔注
+                  <el-tooltip content="仅对族谱树中无子女者生效：无配偶者行传默认注「无嗣」，后裔只是资料缺失时可改为「后裔不详」等替代；有配偶者默认不注。有子女者行传写「生子/传子」，此字段无效，无需填写。" placement="top" :show-after="200">
+                    <el-icon class="help-icon"><QuestionFilled /></el-icon>
+                  </el-tooltip>
+                </span>
+              </template>
+              <el-select
+                v-model="form.heir_note"
+                class="bf-jt-select"
+                :disabled="heirHasChildren"
+                :placeholder="heirHasChildren ? '已有子女，无需填写' : '无子女时可选，留空按谱例'"
+                filterable
+                allow-create
+                clearable
+              >
+                <el-option label="后裔不详" value="后裔不详" />
+                <el-option label="后裔待考" value="后裔待考" />
+                <el-option label="迁外失考" value="迁外失考" />
+                <el-option label="止" value="止" />
+              </el-select>
+              <div class="field-hint">{{ heirNoteHint }}</div>
+            </el-form-item>
           </div>
         </section>
 
@@ -485,7 +511,8 @@ const form = reactive({
   evaluation: '',
   bio: '',
   photo_path: '',
-  shang: 0
+  shang: 0,
+  heir_note: ''
 })
 
 const rules = {
@@ -497,6 +524,18 @@ const spouses = ref([])
 const children = ref([])
 const possibleChildren = ref([])
 const showChildSelection = ref(false)
+
+/* 后裔注联动：按族谱树中是否已有子女区别对待。
+ * 有子女 → 禁用并提示行传写「生子/传子」；无子女 → 可填，提示按有无配偶区分默认行为（与引擎 impBio 口径一致）。 */
+const heirHasChildren = computed(() => children.value.length > 0)
+const heirNoteHint = computed(() => {
+  if (heirHasChildren.value) {
+    return `此人族谱树中已有子女 ${children.value.length} 人，行传按谱例写「生子/传子」，后裔注无效，无需填写。`
+  }
+  return spouses.value.length > 0
+    ? '此人族谱树中暂无子女：留空时行传不注（仅提配偶）；后裔资料缺失时可选「后裔不详」等，将写入齿录。'
+    : '此人族谱树中暂无子女：留空时行传按谱例注「无嗣」；后裔资料缺失时可选「后裔不详」等，替代「无嗣」写入齿录。'
+})
 const showZibeiManager = ref(false)
 const zibeiOptions = ref([])
 const allMalePersons = ref([])
@@ -673,7 +712,8 @@ const resetForm = () => {
     achievements: '',
     evaluation: '',
     bio: '',
-    shang: 0
+    shang: 0,
+    heir_note: ''
   })
   spouses.value = []
   children.value = []
@@ -951,7 +991,8 @@ watch(() => props.person, async (newPerson) => {
       evaluation: newPerson.evaluation || '',
       bio: newPerson.bio || '',
       photo_path: newPerson.photo_path || '',
-      shang: newPerson.shang ? 1 : 0
+      shang: newPerson.shang ? 1 : 0,
+      heir_note: newPerson.heir_note || ''
     })
     
     // 加载照片

@@ -35,7 +35,42 @@
         <el-button :type="isAllExpanded ? 'default' : 'primary'" size="small" @click="toggleExpandAll">
           {{ isAllExpanded ? '全部收起' : '全部展开' }}
         </el-button>
+        <el-button :type="searchVisible ? 'primary' : 'default'" size="small" @click="toggleSearch">
+          <el-icon><Search /></el-icon>
+          搜索
+        </el-button>
       </div>
+
+      <!-- 悬浮搜索面板：锚定头部底边（分界线下方），不挤占按钮位，选中结果后自动收起 -->
+      <transition name="search-pop">
+        <div v-if="searchVisible" class="search-float">
+          <el-autocomplete
+            ref="searchInputRef"
+            v-model="searchKeyword"
+            class="tree-search"
+            size="small"
+            clearable
+            :trigger-on-focus="false"
+            :fetch-suggestions="querySearch"
+            placeholder="谱名/名讳/字/号/字辈，回车或点选定位"
+            @select="handleSearchSelect"
+          >
+            <template #prefix>
+              <el-icon><Search /></el-icon>
+            </template>
+            <template #default="{ item }">
+              <div class="search-item">
+                <span class="search-item-name">{{ item.name }}</span>
+                <span class="search-item-meta">第{{ item.generation }}代<template v-if="item.father_name"> · {{ item.father_name }}之子</template></span>
+                <span v-if="item.matchLabel !== '谱名'" class="search-item-field">{{ item.matchLabel }}：{{ item.matchText }}</span>
+              </div>
+            </template>
+          </el-autocomplete>
+          <el-button size="small" circle @click="toggleSearch" aria-label="关闭搜索">
+            <el-icon><Close /></el-icon>
+          </el-button>
+        </div>
+      </transition>
     </div>
 
     <div class="tree-content" ref="treeContainer">
@@ -61,8 +96,9 @@
 </template>
 
 <script setup>
-import { ref, reactive, watch } from 'vue'
-import { FolderOpened, ArrowDown, Plus, Calendar } from '@element-plus/icons-vue'
+import { ref, reactive, watch, nextTick } from 'vue'
+import { ElMessage } from 'element-plus'
+import { FolderOpened, ArrowDown, Plus, Calendar, Search, Close } from '@element-plus/icons-vue'
 import TreeNode from './TreeNode.vue'
 import { GenealogyDB } from '../utils/db'
 
@@ -150,6 +186,90 @@ const handleReorderChildren = (data) => {
   emit('reorder-children', data)
 }
 
+/* ============ 搜索定位 ============
+ * 头部「搜索」按钮唤出悬浮面板（不挤占按钮位）。el-autocomplete 输入即查，千级数据内存过滤无压力。
+ * 选中后：展开祖先链（写入共享 expandCtx）→ 设为选中人员 → 滚动到节点 → 收起面板。
+ * 配偶不在树干上：定位其挂载节点并选中配偶本人。 */
+const searchKeyword = ref('')
+const searchVisible = ref(false)
+const searchInputRef = ref(null)
+
+const toggleSearch = () => {
+  searchVisible.value = !searchVisible.value
+  if (searchVisible.value) {
+    nextTick(() => searchInputRef.value?.focus())
+  } else {
+    searchKeyword.value = ''
+  }
+}
+
+const querySearch = (queryString, cb) => {
+  const kw = String(queryString || '').trim()
+  if (!kw) { cb([]); return }
+  const results = GenealogyDB.searchPersons(kw).map(p => ({
+    ...p,
+    matchText: String(p[p.matchField] || '').slice(0, 14),
+    value: `${p.name}${p.father_name ? `（${p.father_name}之子）` : ''}`
+  }))
+  cb(results)
+}
+
+/* DFS 找到目标节点及其祖先路径（path 为祖先链，不含目标本身） */
+const findNodeWithPath = (pred) => {
+  const dfs = (n, path) => {
+    if (pred(n)) return { node: n, path }
+    for (const c of n.children || []) {
+      const r = dfs(c, [...path, n])
+      if (r) return r
+    }
+    return null
+  }
+  for (const root of treeData.value) {
+    const r = dfs(root, [])
+    if (r) return r
+  }
+  return null
+}
+
+const scrollToNode = (id) => {
+  nextTick(() => {
+    const el = treeContainer.value?.querySelector(`[data-person-id="${CSS.escape(String(id))}"]`)
+    if (el) el.scrollIntoView({ block: 'center', behavior: 'smooth' })
+  })
+}
+
+const locateInTree = (person) => {
+  const pid = String(person.id)
+  const hit = findNodeWithPath(n => String(n.id) === pid)
+  if (hit) {
+    /* 展开全部祖先（显式展开优先于全局收起模式），目标节点与父级同屏可见 */
+    hit.path.forEach(n => expandCtx.map.set(n.id, true))
+    selectedPersonId.value = hit.node.id
+    emit('select', hit.node)
+    scrollToNode(hit.node.id)
+    return
+  }
+  /* 树干没找到：尝试按配偶定位（挂在配偶所在节点） */
+  const spouseHit = findNodeWithPath(n => (n.spouses || []).some(s => String(s.id) === pid))
+  if (spouseHit) {
+    spouseHit.path.forEach(n => expandCtx.map.set(n.id, true))
+    const node = spouseHit.node
+    const spouse = (node.spouses || []).find(s => String(s.id) === pid)
+    selectedPersonId.value = node.id
+    emit('select', spouse)
+    scrollToNode(node.id)
+    return
+  }
+  ElMessage.warning(`「${person.name}」不在当前族谱树中（可能未挂接父母关系）`)
+}
+
+const handleSearchSelect = (item) => {
+  if (!item || item.id == null) return
+  locateInTree(item)
+  searchVisible.value = false
+  searchKeyword.value = ''
+}
+
 // 监听数据变化
 watch(() => props.data, () => {
   loadTreeData()
@@ -163,6 +283,7 @@ defineExpose({
 
 <style scoped>
 .genealogy-tree {
+  position: relative;   /* 悬浮搜索面板的定位上下文 */
   background-color: var(--color-paper);
   background-image: var(--xuan-fiber),
     repeating-linear-gradient(90deg, transparent 0 28px, rgba(160, 138, 108, .028) 28px 29px);
@@ -177,6 +298,7 @@ defineExpose({
 }
 
 .tree-header {
+  position: relative;   /* 悬浮搜索面板的定位上下文：面板锚定头部分界线下方 */
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -193,6 +315,76 @@ defineExpose({
   font-family: "Noto Serif SC", "Source Han Serif SC", "SimSun", serif;
   color: var(--color-ink);
   white-space: nowrap;
+}
+
+/* 搜索按钮唤出的悬浮面板：贴头部下方右对齐，不挤占按钮位 */
+/* 搜索按钮唤出的悬浮面板：top 以头部底边（含分界线）为基准，头部换行变高也不压线 */
+.search-float {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px;
+  background: var(--color-paper);
+  background-image: var(--xuan-fiber);
+  background-blend-mode: multiply;
+  border: 1px solid rgba(196, 148, 100, .45);
+  border-radius: 6px;
+  box-shadow: 0 8px 24px rgba(74, 58, 38, .2);
+}
+
+.tree-search {
+  width: 280px;
+}
+
+.search-pop-enter-active,
+.search-pop-leave-active {
+  transition: opacity .15s ease, transform .15s ease;
+}
+
+.search-pop-enter-from,
+.search-pop-leave-to {
+  opacity: 0;
+  transform: translateY(-4px);
+}
+
+.search-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.search-item-name {
+  font-weight: 500;
+  flex-shrink: 0;
+}
+
+.search-item-meta {
+  color: var(--color-neutral-500);
+  font-size: 12px;
+  flex-shrink: 0;
+}
+
+.search-item-field {
+  color: #b48a5a;
+  font-size: 12px;
+  margin-left: auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@media (max-width: 640px) {
+  .search-float {
+    left: var(--space-2);
+    right: var(--space-2);
+  }
+  .tree-search { flex: 1; min-width: 0; }
 }
 
 @media (max-width: 640px) {

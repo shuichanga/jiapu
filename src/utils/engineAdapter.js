@@ -267,6 +267,7 @@ export function buildEngineData({ persons = [], marriages = [], parentChild = []
       died: String(p.death_date || ""),
       burial: String(p.burial_place || ""),
       note: noteOf(p),
+      heir: String(p.heir_note || ""),     // 后裔注：替代引擎默认「无嗣」（后裔不详/迁外失考…），空则照旧
       fu: fuIdOf(p),
       mu: muIdOf(p),
       bf: p.bf_id || null,
@@ -312,6 +313,7 @@ export function buildEngineData({ persons = [], marriages = [], parentChild = []
       died: s.died,
       burial: s.burial,
       note: s.note,
+      heir: s.heir,
       fu: keepRef(s.fu),
       mu: keepRef(s.mu),
       bf: keepRef(s.bf),
@@ -406,7 +408,7 @@ export function buildEngineData({ persons = [], marriages = [], parentChild = []
   return {
     people,
     order,
-    autoBio: true,   // 叙事段由网站拼，关系段（生子/传子/无出/无嗣 + 朱色索引）由引擎按 fu/mu/pei 生成
+    autoBio: true,   // 叙事段由网站拼，关系段（生子/传子/无出/无嗣 + 朱色索引）由引擎按 fu/mu/pei 生成；heir 后裔注可替代「无嗣」
     info: {
       total: persons.length,
       kept: kept.size,

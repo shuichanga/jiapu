@@ -1,5 +1,5 @@
 <template>
-  <div class="tree-node" :class="{ 'is-expanded': isExpanded }">
+  <div class="tree-node" :class="{ 'is-expanded': isExpanded }" :data-person-id="String(node.id)">
     <div class="node-content">
       <div class="node-expand" @click="toggleExpand">
         <el-icon v-if="hasChildren">
